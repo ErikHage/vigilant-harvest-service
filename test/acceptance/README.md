@@ -137,9 +137,9 @@ what it should do.
 
 ## The DSL dependency
 
-`@feral-auth/ts-simple-dsl` is pinned to an exact version in `devDependencies`. It is pre-1.0 and
-ships breaking changes in patch releases, so upgrading should be a decision, not a side effect of
-`npm install`.
+`@feral-auth/ts-simple-dsl` is in `devDependencies` with a `^1` range. It follows semver from
+1.0.0, so the range takes its fixes, and a breaking change waits for a major version that has to
+be chosen.
 
 ## Adding a test
 

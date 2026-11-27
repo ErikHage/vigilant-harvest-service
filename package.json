@@ -33,7 +33,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.2.0",
-    "@feral-auth/ts-simple-dsl": "0.0.1",
+    "@feral-auth/ts-simple-dsl": "^1.0.0",
     "@types/cors": "^2.8.17",
     "@types/db-migrate-base": "^0.0.14",
     "@types/express": "^5.0.6",
