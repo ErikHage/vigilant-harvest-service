@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 
+// First, so that .env is read before any module that this file imports reads process.env
+import 'dotenv/config';
 import http from 'http';
-import dotenv from 'dotenv';
 
 import getApp from './app';
 // @ts-ignore
@@ -38,8 +39,6 @@ const onListening = (port: string) => () => {
 };
 
 const initApp = async () => {
-  dotenv.config();
-
   const port = process.env.PORT || '8002';
 
   logger.info(`Starting on port ${port}`);
