@@ -3,6 +3,8 @@ import { v4 as uuidV4 } from 'uuid';
 import { Plot, PlotRequest } from './types';
 
 import datasource from './plots-mysql-datasource';
+import db from '../../database';
+import mapsService from '../maps/maps-service';
 import { ensureError, FeralError } from '../../errors';
 import { ConflictError, ValidationError } from '../../errors/common';
 
@@ -26,8 +28,18 @@ async function upsertPlot(plotRequest: PlotRequest): Promise<Plot> {
       isActive: plotRequest.isActive,
     };
 
-    // an update by an id nothing holds is a 404 from the datasource, and writes nothing
-    return isUpdate ? await datasource.updatePlot(plot) : await datasource.insertPlot(plot);
+    if (!isUpdate) {
+      return await datasource.insertPlot(plot);
+    }
+
+    // An update by an id nothing holds is a 404 from the datasource, and writes nothing. A plot
+    // on a map must still fit it at its new size: a 409 otherwise, and the write is rolled back.
+    await db.withTransaction(async transaction => {
+      await datasource.updatePlot(transaction, plot);
+      await mapsService.assertPlacedPlotFits(transaction, plot.plotId);
+    });
+
+    return await datasource.getPlotById(plot.plotId);
   } catch (err) {
     throw new FeralError('Error upserting plot', ensureError(err))
       .withDebugParams(plotRequest);

@@ -1,3 +1,5 @@
+import { RowDataPacket } from 'mysql2';
+
 import db, { RowNotFoundError, Transaction } from '../../database';
 import {
   GardenMap,
@@ -73,10 +75,22 @@ async function updateMapFields(executor: Transaction, updateRequest: MapUpdateRe
   }
 }
 
-async function getMapPlots(executor: Transaction, mapId: string): Promise<MapPlot[]> {
-  const results = await executor.execQuery<MapPlotRow[]>({ sql: queries.mapPlots.getByMapId, params: [ mapId, ], });
+/** With `forShare`, each placement and plot read stays locked against writes until the transaction ends. */
+async function getMapPlots(executor: Transaction, mapId: string, { forShare = false, } = {}): Promise<MapPlot[]> {
+  const sql = forShare ? queries.mapPlots.getByMapIdForShare : queries.mapPlots.getByMapId;
+  const results = await executor.execQuery<MapPlotRow[]>({ sql, params: [ mapId, ], });
 
   return results.map(rowMapper.mapPlots.fromRow);
+}
+
+/** The map the plot is on, or null for none. */
+async function getMapIdOfPlot(executor: Transaction, plotId: string): Promise<string | null> {
+  const results = await executor.execQuery<Array<RowDataPacket & { map_id: string }>>({
+    sql: queries.mapPlots.getMapIdByPlotId,
+    params: [ plotId, ],
+  });
+
+  return results[0]?.map_id ?? null;
 }
 
 /** The plots with these ids, as found. An id that no plot has is left out of the result. */
@@ -131,6 +145,7 @@ export default {
   nameIsTakenByOtherMap,
   updateMapFields,
   getMapPlots,
+  getMapIdOfPlot,
   getPlotsByIds,
   replacePlacements,
   getMapWithPlots,

@@ -4,7 +4,7 @@ import { QueryPayload } from '../../database/types';
 import { Plot, PlotRow } from './types';
 
 import queries from './queries';
-import db, { RowNotFoundError } from '../../database'
+import db, { RowNotFoundError, Transaction } from '../../database'
 import rowMapper from './row-mapper';
 
 async function insertPlot(plot: Plot): Promise<Plot> {
@@ -13,16 +13,17 @@ async function insertPlot(plot: Plot): Promise<Plot> {
   return await getPlotById(plot.plotId);
 }
 
-/** An existing plot, by its id. An id nothing holds is a 404, and writes nothing. */
-async function updatePlot(plot: Plot): Promise<Plot> {
-  const result = await db.execQuery<ResultSetHeader>({ sql: queries.plots.update, params: rowMapper.plots.update.toParams(plot), });
+/**
+ * An existing plot, by its id, on the transaction the caller opened, which the caller re-reads
+ * after the commit. An id nothing holds is a 404, and writes nothing.
+ */
+async function updatePlot(executor: Transaction, plot: Plot): Promise<void> {
+  const result = await executor.execQuery<ResultSetHeader>({ sql: queries.plots.update, params: rowMapper.plots.update.toParams(plot), });
 
   // mysql2 counts the rows matched, so a save that changes nothing still finds its plot
   if (result.affectedRows === 0) {
     throw new RowNotFoundError('Plot not found', { plotId: plot.plotId, });
   }
-
-  return await getPlotById(plot.plotId);
 }
 
 async function plotExists(plotId: string): Promise<boolean> {

@@ -28,15 +28,21 @@ const maps = {
   deleteById: 'DELETE FROM maps WHERE map_id = ?',
 };
 
-const mapPlots = {
-  getByMapId: `
+const getByMapId = `
     SELECT mp.plot_id, mp.map_id, p.friendly_name, p.plot_type, p.is_active,
            p.length_in_inches, p.width_in_inches, mp.x, mp.y, mp.rotated
       FROM map_plots mp
       JOIN plots p ON p.plot_id = mp.plot_id
      WHERE mp.map_id = ?
      ORDER BY p.friendly_name
-  `,
+`;
+
+const mapPlots = {
+  getByMapId,
+  // the same, with a shared lock on each placement and plot read, held until the transaction ends
+  getByMapIdForShare: `${getByMapId} LOCK IN SHARE MODE`,
+
+  getMapIdByPlotId: 'SELECT map_id FROM map_plots WHERE plot_id = ? LOCK IN SHARE MODE',
 
   /**
    * Each plot a request names, by its ids, with the map it is on now (NULL for none). The shared

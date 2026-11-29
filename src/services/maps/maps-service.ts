@@ -14,14 +14,14 @@ interface LayoutPlot extends Dimensions, Position {
 }
 
 /**
- * Throws a 400 that names each plot past the map's edge and each pair of plots that overlap.
- * Plots are named by their friendly names, which the user knows; the ids go in the debug params.
+ * What is wrong with a layout, in words, or undefined when nothing is. It names each plot past the
+ * map's edge and each pair of plots that overlap, by their friendly names, which the user knows.
  */
-export function assertLayoutFits(map: Dimensions, plots: LayoutPlot[]): void {
+function layoutProblemsMessage(map: Dimensions, plots: LayoutPlot[]): { message: string, debugParams: object } | undefined {
   const problems = findLayoutProblems(map, plots.map(plot => ({ plotId: plot.plotId, footprint: footprintOf(plot, plot), })));
 
   if (!hasLayoutProblems(problems)) {
-    return;
+    return undefined;
   }
 
   const nameOf = new Map(plots.map(plot => [ plot.plotId, plot.friendlyName, ]));
@@ -30,7 +30,41 @@ export function assertLayoutFits(map: Dimensions, plots: LayoutPlot[]): void {
     ...problems.overlapping.map(([ a, b, ]) => `Plots "${nameOf.get(a)}" and "${nameOf.get(b)}" overlap`),
   ];
 
-  throw new ValidationError(messages.join('. ')).withDebugParams({ map, problems, });
+  return { message: messages.join('. '), debugParams: { map, problems, }, };
+}
+
+/** A 400 for a layout the request itself describes. */
+function assertLayoutFits(map: Dimensions, plots: LayoutPlot[]): void {
+  const problems = layoutProblemsMessage(map, plots);
+
+  if (problems !== undefined) {
+    throw new ValidationError(problems.message).withDebugParams(problems.debugParams);
+  }
+}
+
+/**
+ * For a plot upsert, inside its transaction and after its write: when the plot is on a map, its
+ * new size must still fit that map's layout. A 409 if it does not, since the request was a valid
+ * plot that conflicts with the map it is on. The transaction then rolls the write back.
+ *
+ * The write has already locked the plot's row. A map write that names this plot reads it with a
+ * shared lock, so it waits for this transaction. The placements are read with a shared lock too,
+ * so a map write that is already running finishes first, and this check sees its layout.
+ */
+async function assertPlacedPlotFits(transaction: Transaction, plotId: string): Promise<void> {
+  const mapId = await datasource.getMapIdOfPlot(transaction, plotId);
+
+  if (mapId === null) {
+    return;
+  }
+
+  const map = await datasource.getMap(transaction, mapId);
+  const problems = layoutProblemsMessage(map, await datasource.getMapPlots(transaction, mapId, { forShare: true, }));
+
+  if (problems !== undefined) {
+    throw new ConflictError(`The new size does not fit the map "${map.name}": ${problems.message}`)
+      .withDebugParams({ plotId, ...problems.debugParams, });
+  }
 }
 
 /**
@@ -133,7 +167,8 @@ async function updateMap(updateRequest: MapUpdateRequest): Promise<GardenMapWith
       if (updateRequest.plots !== undefined) {
         await placePlots(transaction, mapId, size, updateRequest.plots);
       } else if (size.lengthInInches !== current.lengthInInches || size.widthInInches !== current.widthInInches) {
-        assertLayoutFits(size, await datasource.getMapPlots(transaction, mapId));
+        // shared, so a plot upsert that is running finishes first, and its size is the one checked
+        assertLayoutFits(size, await datasource.getMapPlots(transaction, mapId, { forShare: true, }));
       }
     });
 
@@ -157,4 +192,5 @@ export default {
   listMaps,
   updateMap,
   deleteMapById,
+  assertPlacedPlotFits,
 }
