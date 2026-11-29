@@ -4,6 +4,7 @@ import { AuthenticationDsl, createAuthenticationDsl } from './authentication-dsl
 import { HarvestTypesDsl, createHarvestTypesDsl } from './harvest-types-dsl';
 import { HarvestsDsl, createHarvestsDsl } from './harvests-dsl';
 import { JournalDsl, createJournalDsl } from './journal-dsl';
+import { MapsDsl, createMapsDsl } from './maps-dsl';
 import { PlanningDsl, createPlanningDsl } from './planning-dsl';
 import { PlantCategoriesDsl, createPlantCategoriesDsl } from './plant-categories-dsl';
 import { PlantingYearsDsl, createPlantingYearsDsl } from './planting-years-dsl';
@@ -30,6 +31,7 @@ export interface AcceptanceDsl {
   plantCategories: PlantCategoriesDsl,
   plants: PlantsDsl,
   plots: PlotsDsl,
+  maps: MapsDsl,
   plantingYears: PlantingYearsDsl,
   plantings: PlantingsDsl,
   planning: PlanningDsl,
@@ -52,6 +54,7 @@ export function createAcceptanceDsl(): AcceptanceDsl {
     plantCategories: createPlantCategoriesDsl(world, drivers.plantCategories),
     plants: createPlantsDsl(world, drivers.plants),
     plots: createPlotsDsl(world, drivers.plots),
+    maps: createMapsDsl(world, drivers.maps),
     plantingYears: createPlantingYearsDsl(world, drivers.plantingYears),
     plantings: createPlantingsDsl(world, drivers.plantings),
     planning: createPlanningDsl(world, drivers.planning),

@@ -65,6 +65,13 @@ support/http-client.ts the only place fetch() is called; never throws on non-2xx
   and returned with no time zone: `YYYY-MM-DD` for a harvest, `YYYY-MM-DDTHH:mm:ss` for an entry.
 - Every 409 driver asserts the reason as well as the status. The foreign keys answer 409 by
   themselves, so the status alone can't show that the service's own check ran.
+- **A map's layout is a repeating group.** Each `plot:` starts a new placement, with its `x` and
+  `y` and an optional `rotated` (false by default):
+  `'plot: north-bed', 'x: 0', 'y: 0', 'plot: south-bed', 'x: 96', 'y: 0', 'rotated: true'`.
+  The world keeps the layout by plot alias, so a later `checkMap` compares each plot as it is
+  then, after any resize.
+- An expected reason is matched against the raw body, where JSON escapes every quote. A reason
+  with a quote in it never matches, so a driver checks the parts on each side of a quoted name.
 
 ## Getting a token
 
@@ -88,11 +95,11 @@ Three things make sure a run removes what it created:
 1. **Each spec's `afterEach(cleanup)`** deletes what the spec registered, newest first, and retries
    what was rejected with a 409, for as long as each pass gets something deleted. It never throws,
    so it can't mask a test's own failure. What it can't delete goes to stderr.
-2. **The residue check** runs after the last spec. It lists `acc-` plants, plots, plantings,
+2. **The residue check** runs after the last spec. It lists `acc-` plants, plots, maps, plantings,
    categories, subcategories and schedules, and years in 9000–9999 with their journal and log
    entries. If it finds anything, **it fails the run**, even when every test passed.
 3. **The foreign keys** tie every row the API can't list (status history, year mappings, schedule
-   links, harvests) to a parent the check does list. The report at the top of
+   links, harvests, map placements) to a parent the check does list. The report at the top of
    `scripts/foreign-key-orphans.sql` confirms it by hand: every count should be 0.
 
 If a run leaves something behind, the failure names it. To clear it by hand, children first:
@@ -108,6 +115,7 @@ DELETE FROM garden_journal WHERE planting_year BETWEEN 9000 AND 9999;
 DELETE FROM garden_activity_log WHERE planting_year BETWEEN 9000 AND 9999;
 DELETE FROM planting_years WHERE planting_year BETWEEN 9000 AND 9999;
 DELETE FROM plants WHERE friendly_name LIKE 'acc-%';
+DELETE FROM maps WHERE name LIKE 'acc-%';
 DELETE FROM plots WHERE friendly_name LIKE 'acc-%';
 DELETE FROM activity_schedules WHERE name LIKE 'acc-%';
 DELETE FROM plant_subcategories WHERE subcategory_name LIKE 'acc-%';

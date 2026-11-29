@@ -101,6 +101,19 @@ export function expectBodyToContain(
   }
 }
 
+/**
+ * Each entry has at least the expected fields, in the same order. Fields the expectation leaves out
+ * are not compared, so an entry can carry more than a test cares about.
+ */
+export function expectEntriesToMatch(
+  actual: Record<string, unknown>[],
+  expected: Record<string, unknown>[],
+  response: ApiResponse,
+  what: string
+): void {
+  expect(actual, failureMessage(what, `entries matching ${JSON.stringify(expected)}`, response)).toMatchObject(expected);
+}
+
 export function expectBodyToHaveKeys(response: ApiResponse, keys: string[], what: string): void {
   const body = asRecord(response, what);
 

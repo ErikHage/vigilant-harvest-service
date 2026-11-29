@@ -60,6 +60,13 @@ export interface NewPlot {
   plotType: string,
 }
 
+export interface NewMap {
+  name: string,
+  description: string,
+  lengthInInches: number,
+  widthInInches: number,
+}
+
 export interface NewPlantingYear {
   plantingYear: number,
   previousPlantingYear: number,
@@ -165,6 +172,16 @@ export function everyPlantDetail(): Partial<NewPlant> {
 
 export function aPlot(overrides: Partial<NewPlot> = {}): NewPlot {
   return { friendlyName: fixtureName('plot'), lengthInInches: 96, widthInInches: 48, plotType: 'raised bed', ...overrides, };
+}
+
+export function aMap(overrides: Partial<NewMap> = {}): NewMap {
+  return {
+    name: fixtureName('map'),
+    description: 'Written by the acceptance suite',
+    lengthInInches: 200,
+    widthInInches: 100,
+    ...overrides,
+  };
 }
 
 export function aPlantingYear(plantingYear: number, overrides: Partial<NewPlantingYear> = {}): NewPlantingYear {

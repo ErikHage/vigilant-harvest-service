@@ -12,6 +12,7 @@ import {
   CreatedCategory,
   CreatedHarvest,
   CreatedJournalEntry,
+  CreatedMap,
   CreatedPlant,
   CreatedPlanting,
   CreatedPlantingYear,
@@ -40,6 +41,14 @@ export const LOGGED_OUT = 'logged-out';
 
 export const RESERVED_ACTORS: readonly string[] = [ GARDENER, ANONYMOUS, FORGED, MALFORMED, LOGGED_OUT, ];
 
+/** A plot on a map, as a spec names it. */
+export interface PlannedPlacement {
+  plot: string, // the plot's alias
+  x: number,
+  y: number,
+  rotated: boolean,
+}
+
 export interface World {
   /**
    * The drivers, so a DSL module can be handed the one it drives. Built once
@@ -66,6 +75,14 @@ export interface World {
 
   namePlot(alias: string, plot: CreatedPlot): void,
   plotNamed(alias: string): CreatedPlot,
+
+  /**
+   * A map, and the layout the spec last gave it: each plot by its alias, so a later read is
+   * compared with the plot as it is then, after any resize.
+   */
+  nameMap(alias: string, map: CreatedMap, layout: PlannedPlacement[]): void,
+  mapNamed(alias: string): CreatedMap,
+  layoutOf(alias: string): PlannedPlacement[],
 
   nameYear(alias: string, year: CreatedPlantingYear): void,
   yearNamed(alias: string): CreatedPlantingYear,
@@ -105,6 +122,7 @@ export function createWorld(testContext: TestContext = createTestContext()): Wor
   const subcategoriesByAlias = new Map<string, CreatedSubcategory>();
   const plantsByAlias = new Map<string, CreatedPlant>();
   const plotsByAlias = new Map<string, CreatedPlot>();
+  const mapsByAlias = new Map<string, { map: CreatedMap, layout: PlannedPlacement[] }>();
   const yearsByAlias = new Map<string, CreatedPlantingYear>();
   const plantingsByAlias = new Map<string, CreatedPlanting>();
   const harvestsByAlias = new Map<string, CreatedHarvest>();
@@ -200,6 +218,12 @@ export function createWorld(testContext: TestContext = createTestContext()): Wor
     },
     plotNamed: alias => lookup(plotsByAlias, alias, 'plot', `create one first with createPlot('plot: ${alias}', ...)`),
 
+    nameMap: (alias, map, layout) => {
+      mapsByAlias.set(alias, { map, layout, });
+    },
+    mapNamed: alias => lookup(mapsByAlias, alias, 'map', `create one first with createMap('map: ${alias}', ...)`).map,
+    layoutOf: alias => lookup(mapsByAlias, alias, 'map', `create one first with createMap('map: ${alias}', ...)`).layout,
+
     nameYear: (alias, year) => {
       yearsByAlias.set(alias, year);
     },
@@ -265,6 +289,7 @@ export function createWorld(testContext: TestContext = createTestContext()): Wor
       subcategoriesByAlias.clear();
       plantsByAlias.clear();
       plotsByAlias.clear();
+      mapsByAlias.clear();
       yearsByAlias.clear();
       plantingsByAlias.clear();
       harvestsByAlias.clear();

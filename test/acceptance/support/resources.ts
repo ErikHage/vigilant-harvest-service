@@ -34,6 +34,25 @@ export interface CreatedPlot {
   plotType: string,
 }
 
+export interface CreatedMap {
+  mapId: string,
+  name: string,
+  description: string | null,
+  lengthInInches: number,
+  widthInInches: number,
+}
+
+/**
+ * Where a spec puts a plot on a map: its top-left corner, in inches from the map's top-left
+ * corner, and whether it is turned 90 degrees.
+ */
+export interface Placement {
+  plot: CreatedPlot,
+  x: number,
+  y: number,
+  rotated: boolean,
+}
+
 export interface CreatedPlantingYear {
   plantingYear: number,
   /** As it was sent, so a read can be compared with it. */
@@ -77,7 +96,7 @@ export interface CreatedScheduleItem {
 
 /** The resources a spec creates that teardown deletes. */
 export type TrackedResourceKind =
-  'category' | 'subcategory' | 'plant' | 'plot' | 'planting year' | 'planting' | 'harvest' |
+  'category' | 'subcategory' | 'plant' | 'plot' | 'map' | 'planting year' | 'planting' | 'harvest' |
   'journal entry' | 'activity log entry' | 'activity schedule';
 
 export interface TrackedResource {

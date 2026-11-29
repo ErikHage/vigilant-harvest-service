@@ -50,6 +50,8 @@ export interface PlotsDriver {
   getIsNotFoundFor(caller: Actor): Promise<void>,
   listIncludes(caller: Actor, plot: CreatedPlot): Promise<void>,
   updateChangesLength(caller: Actor, plot: CreatedPlot, lengthInInches: number): Promise<CreatedPlot>,
+  /** Rejected because the plot is on a map the new length does not fit, and the plot keeps its size. */
+  updateOfLengthPastItsMapIsRejectedAsConflict(caller: Actor, plot: CreatedPlot, lengthInInches: number): Promise<void>,
   /** A new plot, sent without isActive: the write and a read both answer it as true. */
   writeAndReadAnswerIsActiveAsABoolean(caller: Actor, input: NewPlot): Promise<void>,
   updateDeactivatesPlot(caller: Actor, plot: CreatedPlot): Promise<void>,
@@ -150,6 +152,14 @@ export function createPlotsDriver(client: HttpClient, registry: ResourceRegistry
       expectStatus(response, status.OK, what);
 
       return updated;
+    },
+
+    async updateOfLengthPastItsMapIsRejectedAsConflict(caller: Actor, plot: CreatedPlot, lengthInInches: number): Promise<void> {
+      const what = `growing plot "${plot.friendlyName}" to ${lengthInInches} inches long, which its map does not fit`;
+      const response = await as(caller).put('/plots', { ...plot, lengthInInches, });
+
+      expectRejection(response, status.CONFLICT, 'The new size does not fit the map', what);
+      expectBodyToContain(await as(caller).get(`/plots/${plot.plotId}`), sizeOf(plot), `${what}: reading it`);
     },
 
     async writeAndReadAnswerIsActiveAsABoolean(caller: Actor, input: NewPlot): Promise<void> {

@@ -14,6 +14,8 @@ export interface PlotsDsl {
   checkListed(...args: string[]): Promise<void>,
   /** `as`, `plot`, `lengthInInches`. */
   updatePlot(...args: string[]): Promise<void>,
+  /** `as`, `plot`, `lengthInInches`. Asserts the plot's map does not fit the new length, and it is rejected. */
+  checkResizeIsRejectedWhileOnMap(...args: string[]): Promise<void>,
   /** `as`. */
   checkUnknownPlotIsNotFound(...args: string[]): Promise<void>,
   /** `as`. Compares what a write answers with what a read then reports. */
@@ -70,6 +72,16 @@ export function createPlotsDsl(world: World, plots: PlotsDriver): PlotsDsl {
       world.namePlot(
         params.plot,
         await plots.updateChangesLength(caller, world.plotNamed(params.plot), params.lengthInInches)
+      );
+    },
+
+    async checkResizeIsRejectedWhileOnMap(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { as: actor(), plot: alias(), lengthInInches: required().asInteger(), });
+
+      await plots.updateOfLengthPastItsMapIsRejectedAsConflict(
+        await world.actorFor(params.as),
+        world.plotNamed(params.plot),
+        params.lengthInInches
       );
     },
 

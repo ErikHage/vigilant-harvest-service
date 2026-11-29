@@ -44,6 +44,8 @@ export async function findResidue(client: HttpClient): Promise<string[]> {
   await named('/plantings', 'name', 'planting');
   await named('/plants', 'friendlyName', 'plant');
   await named('/plots', 'friendlyName', 'plot');
+  // a map's placements go with it, by the foreign key
+  await named('/maps', 'name', 'map');
   await named('/activity-schedules', 'name', 'activity schedule');
 
   for (const category of entriesOf(await client.get('/plant-categories'))) {

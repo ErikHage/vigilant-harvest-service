@@ -5,6 +5,7 @@ import { HarvestTypesDriver, createHarvestTypesDriver } from './harvest-types-dr
 import { HarvestsDriver, createHarvestsDriver } from './harvests-driver';
 import { HttpClient } from '../support/http-client';
 import { JournalDriver, createJournalDriver } from './journal-driver';
+import { MapsDriver, createMapsDriver } from './maps-driver';
 import { PlanningDriver, createPlanningDriver } from './planning-driver';
 import { PlantCategoriesDriver, createPlantCategoriesDriver } from './plant-categories-driver';
 import { PlantingYearsDriver, createPlantingYearsDriver } from './planting-years-driver';
@@ -31,6 +32,7 @@ export interface Drivers {
   plantCategories: PlantCategoriesDriver,
   plants: PlantsDriver,
   plots: PlotsDriver,
+  maps: MapsDriver,
   plantingYears: PlantingYearsDriver,
   plantings: PlantingsDriver,
   planning: PlanningDriver,
@@ -48,6 +50,7 @@ export function createDrivers(client: HttpClient, authClient: HttpClient, regist
     plantCategories: createPlantCategoriesDriver(client, registry),
     plants: createPlantsDriver(client, registry),
     plots: createPlotsDriver(client, registry),
+    maps: createMapsDriver(client, registry),
     plantingYears: createPlantingYearsDriver(client, registry),
     plantings: createPlantingsDriver(client, registry),
     planning: createPlanningDriver(client),
