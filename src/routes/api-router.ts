@@ -3,6 +3,7 @@ import Router, { Express, NextFunction, Request, Response } from 'express';
 import getHealth from '../handlers/health-handler';
 import getServiceInfo from '../handlers/service-info-handler';
 import plotHandlers from '../handlers/plot-handlers';
+import mapHandlers from '../handlers/map-handlers';
 import plantingHandlers from '../handlers/planting-handlers';
 import plantingYearHandlers from '../handlers/planting-year-handlers';
 import plantHandlers from '../handlers/plant-handlers';
@@ -42,6 +43,12 @@ const buildRouter = (): Express => {
   apiRouter.get('/plots/:plotId', plotHandlers.getPlotById);
   apiRouter.get('/plots', plotHandlers.getPlots);
   apiRouter.delete('/plots/:plotId', plotHandlers.deletePlotById);
+
+  apiRouter.post('/maps', mapHandlers.createMap);
+  apiRouter.get('/maps', mapHandlers.listMaps);
+  apiRouter.get('/maps/:mapId', mapHandlers.getMapById);
+  apiRouter.patch('/maps/:mapId', mapHandlers.updateMap);
+  apiRouter.delete('/maps/:mapId', mapHandlers.deleteMapById);
 
   apiRouter.post('/plantings', plantingHandlers.createPlanting);
   apiRouter.post('/plantings/:plantingId', plantingHandlers.performPlantingAction);

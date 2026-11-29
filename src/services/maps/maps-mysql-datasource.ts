@@ -1,0 +1,138 @@
+import db, { RowNotFoundError, Transaction } from '../../database';
+import {
+  GardenMap,
+  GardenMapWithPlots,
+  MapCreateRequest,
+  MapPlot,
+  MapPlotRow,
+  MapRow,
+  MapUpdateRequest,
+  PlacementRequest,
+  PlotPlacementRow
+} from './types';
+
+import queries from './queries';
+import rowMapper from './row-mapper';
+
+/**
+ * Each read and write takes the executor it runs on: the pool (`db`) by default, or the
+ * transaction a service opened, so a check and the write it guards see the same state.
+ */
+
+/** A plot a request names, with the map it is on now (null for none). */
+export interface PlotToPlace {
+  plotId: string,
+  friendlyName: string,
+  lengthInInches: number,
+  widthInInches: number,
+  mapId: string | null,
+}
+
+async function insertMap(executor: Transaction, mapId: string, createRequest: MapCreateRequest): Promise<void> {
+  await executor.execQuery({ sql: queries.maps.insert, params: rowMapper.maps.insert.toParams(mapId, createRequest), });
+}
+
+/**
+ * A map's own fields. With `forUpdate`, the map's row stays locked until the transaction ends.
+ * An id nothing holds is a 404.
+ */
+async function getMap(executor: Transaction, mapId: string, { forUpdate = false, } = {}): Promise<GardenMap> {
+  const sql = forUpdate ? queries.maps.getByIdForUpdate : queries.maps.getById;
+  const results = await executor.execQuery<MapRow[]>({ sql, params: [ mapId, ], });
+
+  if (results.length < 1) {
+    throw new RowNotFoundError('Map not found', { mapId, });
+  }
+
+  return rowMapper.maps.fromRow(results[0]!);
+}
+
+async function listMaps(): Promise<GardenMap[]> {
+  const results = await db.execQuery<MapRow[]>({ sql: queries.maps.list, params: [], });
+
+  return results.map(rowMapper.maps.fromRow);
+}
+
+async function nameIsTaken(executor: Transaction, name: string): Promise<boolean> {
+  return await executor.execCountQuery({ sql: queries.maps.countByName, params: [ name, ], }) > 0;
+}
+
+async function nameIsTakenByOtherMap(executor: Transaction, name: string, mapId: string): Promise<boolean> {
+  return await executor.execCountQuery({ sql: queries.maps.countByNameOnOtherMap, params: [ name, mapId, ], }) > 0;
+}
+
+/** Writes only the fields the PATCH sent. The caller has already found the map. */
+async function updateMapFields(executor: Transaction, updateRequest: MapUpdateRequest): Promise<void> {
+  const columns = rowMapper.maps.update.toColumns(updateRequest);
+
+  if (columns.length > 0) {
+    await executor.execQuery({
+      sql: queries.maps.buildUpdate(columns.map(([ column, ]) => column)),
+      params: [ ...columns.map(([ , value, ]) => value), updateRequest.mapId, ],
+    });
+  }
+}
+
+async function getMapPlots(executor: Transaction, mapId: string): Promise<MapPlot[]> {
+  const results = await executor.execQuery<MapPlotRow[]>({ sql: queries.mapPlots.getByMapId, params: [ mapId, ], });
+
+  return results.map(rowMapper.mapPlots.fromRow);
+}
+
+/** The plots with these ids, as found. An id that no plot has is left out of the result. */
+async function getPlotsByIds(executor: Transaction, plotIds: string[]): Promise<PlotToPlace[]> {
+  if (plotIds.length === 0) {
+    return [];
+  }
+
+  const results = await executor.execQuery<PlotPlacementRow[]>({
+    sql: queries.mapPlots.buildGetPlotsByIds(plotIds.length),
+    params: plotIds,
+  });
+
+  return results.map(row => ({
+    plotId: row.plot_id,
+    friendlyName: row.friendly_name,
+    lengthInInches: row.length_in_inches,
+    widthInInches: row.width_in_inches,
+    mapId: row.map_id,
+  }));
+}
+
+/** Deletes every placement on the map, then writes these. An empty list leaves the map with no plots. */
+async function replacePlacements(executor: Transaction, mapId: string, placements: PlacementRequest[]): Promise<void> {
+  await executor.execQuery({ sql: queries.mapPlots.deleteByMapId, params: [ mapId, ], });
+
+  if (placements.length > 0) {
+    await executor.execQuery({
+      sql: queries.mapPlots.buildInsert(placements.length),
+      params: rowMapper.mapPlots.insert.toParams(mapId, placements),
+    });
+  }
+}
+
+async function getMapWithPlots(mapId: string): Promise<GardenMapWithPlots> {
+  const map = await getMap(db, mapId);
+  const plots = await getMapPlots(db, mapId);
+
+  return { ...map, plots, };
+}
+
+// its placements go with it, by ON DELETE CASCADE; an id nothing holds deletes nothing
+async function deleteMapById(mapId: string): Promise<void> {
+  await db.execQuery({ sql: queries.maps.deleteById, params: [ mapId, ], });
+}
+
+export default {
+  insertMap,
+  getMap,
+  listMaps,
+  nameIsTaken,
+  nameIsTakenByOtherMap,
+  updateMapFields,
+  getMapPlots,
+  getPlotsByIds,
+  replacePlacements,
+  getMapWithPlots,
+  deleteMapById,
+}

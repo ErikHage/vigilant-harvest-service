@@ -72,6 +72,64 @@ async function execTransactionQuery<T extends QueryResult>(queriesArray: Array<Q
   }
 }
 
+/** The queries a `withTransaction` callback runs, all on the transaction's one connection. */
+export interface Transaction {
+  execQuery<T extends QueryResult>(queryPayload: QueryPayload): Promise<T>,
+  /** As `execCountQuery`: expects a query that selects a single COUNT(*) AS count. */
+  execCountQuery(queryPayload: QueryPayload): Promise<number>,
+}
+
+/**
+ * Runs `work` in one transaction, on one connection, and commits when it returns. Unlike
+ * `execTransactionQuery`, the work can read, check and then write, so a `SELECT ... FOR UPDATE`
+ * in it holds its lock until the commit. Any error rolls the transaction back and is thrown as it
+ * was raised, so a check's 400 or 409 keeps its status.
+ */
+async function withTransaction<T>(work: (transaction: Transaction) => Promise<T>): Promise<T> {
+  const conn: PoolConnection = await mysqlClient.getConnection();
+
+  const execQueryOnConn = async <R extends QueryResult>(queryPayload: QueryPayload): Promise<R> => {
+    try {
+      const result = await conn.query<R>(queryPayload.sql, queryPayload.params);
+      return result[0];
+    } catch (err) {
+      throw toMysqlError('Error performing transaction query', { queryPayload, }, err);
+    }
+  };
+
+  const transaction: Transaction = {
+    execQuery: execQueryOnConn,
+    execCountQuery: async (queryPayload: QueryPayload): Promise<number> => {
+      const results = await execQueryOnConn<CountRow[]>(queryPayload);
+      return Number(results[0]?.count ?? 0);
+    },
+  };
+
+  try {
+    try {
+      await conn.beginTransaction();
+    } catch (err) {
+      throw toMysqlError('Error beginning transaction', {}, err);
+    }
+
+    const result = await work(transaction);
+
+    try {
+      await conn.commit();
+    } catch (err) {
+      throw toMysqlError('Error committing transaction', {}, err);
+    }
+
+    return result;
+  } catch (err) {
+    // a failed rollback must not hide the error that caused it
+    await conn.rollback().catch(rollbackErr => logger.error(ensureError(rollbackErr), 'Error rolling back transaction'));
+    throw err;
+  } finally {
+    mysqlClient.closeConnection(conn);
+  }
+}
+
 export class MysqlError extends FeralError {
   constructor(message: string, debugParams?: object, cause?: FeralError) {
     super(message);
@@ -96,4 +154,5 @@ export default {
   execQuery,
   execCountQuery,
   execTransactionQuery,
+  withTransaction,
 }

@@ -1,0 +1,160 @@
+import { v4 as uuidV4 } from 'uuid';
+
+import db, { Transaction } from '../../database';
+import { ensureError, FeralError } from '../../errors';
+import { ConflictError, ValidationError } from '../../errors/common';
+import datasource from './maps-mysql-datasource';
+import { Dimensions, findLayoutProblems, footprintOf, hasLayoutProblems, Position } from './map-geometry';
+import { GardenMap, GardenMapWithPlots, MapCreateRequest, MapUpdateRequest, PlacementRequest } from './types';
+
+/** A plot as the layout check needs it: its id, its name for the message, its size and position. */
+interface LayoutPlot extends Dimensions, Position {
+  plotId: string,
+  friendlyName: string,
+}
+
+/**
+ * Throws a 400 that names each plot past the map's edge and each pair of plots that overlap.
+ * Plots are named by their friendly names, which the user knows; the ids go in the debug params.
+ */
+export function assertLayoutFits(map: Dimensions, plots: LayoutPlot[]): void {
+  const problems = findLayoutProblems(map, plots.map(plot => ({ plotId: plot.plotId, footprint: footprintOf(plot, plot), })));
+
+  if (!hasLayoutProblems(problems)) {
+    return;
+  }
+
+  const nameOf = new Map(plots.map(plot => [ plot.plotId, plot.friendlyName, ]));
+  const messages = [
+    ...problems.outOfBounds.map(plotId => `Plot "${nameOf.get(plotId)}" does not fit on the map`),
+    ...problems.overlapping.map(([ a, b, ]) => `Plots "${nameOf.get(a)}" and "${nameOf.get(b)}" overlap`),
+  ];
+
+  throw new ValidationError(messages.join('. ')).withDebugParams({ map, problems, });
+}
+
+/**
+ * Checks the placements a request sends, then writes them in place of the map's current ones.
+ * Every plot must exist (400) and must not be on another map (409), and the layout must fit
+ * (400). The serializer has already refused a plot listed twice.
+ */
+async function placePlots(transaction: Transaction, mapId: string, map: Dimensions, placements: PlacementRequest[]): Promise<void> {
+  const found = await datasource.getPlotsByIds(transaction, placements.map(placement => placement.plotId));
+  const plotsById = new Map(found.map(plot => [ plot.plotId, plot, ]));
+
+  const missing = placements.map(placement => placement.plotId).filter(plotId => !plotsById.has(plotId));
+  if (missing.length > 0) {
+    throw new ValidationError(`No plot has the id ${missing.join(', ')}`).withDebugParams({ mapId, missing, });
+  }
+
+  const onOtherMap = found.filter(plot => plot.mapId !== null && plot.mapId !== mapId);
+  if (onOtherMap.length > 0) {
+    const names = onOtherMap.map(plot => `"${plot.friendlyName}"`).join(', ');
+    throw new ConflictError(`Already on another map: ${names}`)
+      .withDebugParams({ mapId, onOtherMap: onOtherMap.map(plot => ({ plotId: plot.plotId, mapId: plot.mapId, })), });
+  }
+
+  assertLayoutFits(map, placements.map(placement => {
+    const plot = plotsById.get(placement.plotId)!;
+    return {
+      ...placement,
+      friendlyName: plot.friendlyName,
+      lengthInInches: plot.lengthInInches,
+      widthInInches: plot.widthInInches,
+    };
+  }));
+
+  await datasource.replacePlacements(transaction, mapId, placements);
+}
+
+async function createMap(createRequest: MapCreateRequest): Promise<GardenMapWithPlots> {
+  const mapId = uuidV4();
+
+  try {
+    await db.withTransaction(async transaction => {
+      // refused by name, as the app shows a 400's reason; a race onto one is the database's 409
+      if (await datasource.nameIsTaken(transaction, createRequest.name)) {
+        throw new ValidationError('Map name already in use').withDebugParams({ name: createRequest.name, });
+      }
+
+      await datasource.insertMap(transaction, mapId, createRequest);
+
+      if (createRequest.plots !== undefined && createRequest.plots.length > 0) {
+        await placePlots(transaction, mapId, createRequest, createRequest.plots);
+      }
+    });
+
+    return await datasource.getMapWithPlots(mapId);
+  } catch (err) {
+    throw new FeralError('Error creating map', ensureError(err)).withDebugParams(createRequest);
+  }
+}
+
+async function getMapById(mapId: string): Promise<GardenMapWithPlots> {
+  try {
+    return await datasource.getMapWithPlots(mapId);
+  } catch (err) {
+    throw new FeralError('Error fetching map by id', ensureError(err)).withDebugParams({ mapId, });
+  }
+}
+
+async function listMaps(): Promise<GardenMap[]> {
+  try {
+    return await datasource.listMaps();
+  } catch (err) {
+    throw new FeralError('Error fetching maps', ensureError(err));
+  }
+}
+
+/**
+ * Writes the fields the PATCH sent. The map's row is locked first, so the layout checked is the
+ * layout written. A new size is checked against the plots sent, or against the current plots
+ * when none are sent.
+ */
+async function updateMap(updateRequest: MapUpdateRequest): Promise<GardenMapWithPlots> {
+  const { mapId, } = updateRequest;
+
+  try {
+    await db.withTransaction(async transaction => {
+      const current = await datasource.getMap(transaction, mapId, { forUpdate: true, });
+
+      if (updateRequest.name !== undefined
+          && await datasource.nameIsTakenByOtherMap(transaction, updateRequest.name, mapId)) {
+        throw new ValidationError('Map name already in use').withDebugParams({ name: updateRequest.name, });
+      }
+
+      await datasource.updateMapFields(transaction, updateRequest);
+
+      const size: Dimensions = {
+        lengthInInches: updateRequest.lengthInInches ?? current.lengthInInches,
+        widthInInches: updateRequest.widthInInches ?? current.widthInInches,
+      };
+
+      if (updateRequest.plots !== undefined) {
+        await placePlots(transaction, mapId, size, updateRequest.plots);
+      } else if (size.lengthInInches !== current.lengthInInches || size.widthInInches !== current.widthInInches) {
+        assertLayoutFits(size, await datasource.getMapPlots(transaction, mapId));
+      }
+    });
+
+    return await datasource.getMapWithPlots(mapId);
+  } catch (err) {
+    throw new FeralError('Error updating map', ensureError(err)).withDebugParams(updateRequest);
+  }
+}
+
+async function deleteMapById(mapId: string): Promise<void> {
+  try {
+    await datasource.deleteMapById(mapId);
+  } catch (err) {
+    throw new FeralError('Error deleting map by id', ensureError(err)).withDebugParams({ mapId, });
+  }
+}
+
+export default {
+  createMap,
+  getMapById,
+  listMaps,
+  updateMap,
+  deleteMapById,
+}
