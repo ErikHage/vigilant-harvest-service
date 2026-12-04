@@ -91,6 +91,12 @@ export interface MapsDriver {
   createOfTakenNameIsRejectedAsBadRequest(caller: Actor, map: CreatedMap): Promise<void>,
   saveOfInvalidMapIsRejectedAsBadRequest(caller: Actor, good: NewMap, problem: MapProblem): Promise<void>,
   getExcludesPlot(caller: Actor, map: CreatedMap, plot: CreatedPlot): Promise<void>,
+  /**
+   * The list of placements has each plot with its map, and once only. Only these plots are
+   * checked, since the data is live. Their entries come in the list's order.
+   */
+  placementsListIncludes(caller: Actor, expected: Array<{ plot: CreatedPlot, map: CreatedMap }>): Promise<void>,
+  placementsListExcludesPlot(caller: Actor, plot: CreatedPlot): Promise<void>,
   deleteRemovesMap(caller: Actor, map: CreatedMap): Promise<void>,
 }
 
@@ -138,6 +144,16 @@ export function createMapsDriver(client: HttpClient, registry: ResourceRegistry)
     expectBodyToContain(response, fieldsOf(map), `${what}: re-reading the map`);
     expectLayout(response, current, `${what}: re-reading the map`);
   }
+
+  /**
+   * The list of placements' order, restated rather than imported: by map name, then by plot id.
+   * The service sorts in MySQL's collation, which ignores case. Fixture names and plot ids are
+   * lower case, so a plain comparison agrees with it for a spec's own entries.
+   */
+  const byListOrder = (a: { plot: CreatedPlot, map: CreatedMap }, b: { plot: CreatedPlot, map: CreatedMap }): number => {
+    const compare = (x: string, y: string): number => Number(x > y) - Number(x < y);
+    return compare(a.map.name, b.map.name) || compare(a.plot.plotId, b.plot.plotId);
+  };
 
   /** Files a map for teardown if a request made one, before anything asserts on it. */
   function registerIfCreated(response: ApiResponse, label: string): void {
@@ -389,6 +405,34 @@ export function createMapsDriver(client: HttpClient, registry: ResourceRegistry)
       expectThat(
         !(response.body as { plots: Record<string, unknown>[] }).plots.some(entry => entry.plotId === plot.plotId),
         'the plot not on the map', response, what
+      );
+    },
+
+    async placementsListIncludes(caller: Actor, expected: Array<{ plot: CreatedPlot, map: CreatedMap }>): Promise<void> {
+      const what = `listing the placements of ${expected.map(({ plot, map, }) => `"${plot.friendlyName}" on "${map.name}"`).join(', ')}`;
+      const response = await as(caller).get('/maps/placements');
+
+      expectStatus(response, status.OK, what);
+
+      const plotIds = new Set(expected.map(({ plot, }) => plot.plotId));
+      const listed = expectListEntries(response, what).filter(entry => plotIds.has(entry.plotId as string));
+
+      expectEntriesToMatch(
+        listed,
+        [ ...expected, ].sort(byListOrder).map(({ plot, map, }) => ({ plotId: plot.plotId, mapId: map.mapId, mapName: map.name, })),
+        response,
+        what
+      );
+    },
+
+    async placementsListExcludesPlot(caller: Actor, plot: CreatedPlot): Promise<void> {
+      const what = `listing the placements without "${plot.friendlyName}"`;
+      const response = await as(caller).get('/maps/placements');
+
+      expectStatus(response, status.OK, what);
+      expectThat(
+        !expectListEntries(response, what).some(entry => entry.plotId === plot.plotId),
+        'the plot not in the list', response, what
       );
     },
 

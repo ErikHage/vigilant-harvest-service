@@ -109,6 +109,52 @@ describe('maps', () => {
     });
   });
 
+  describe('which map each plot is on', () => {
+    it('lists plots on two maps, each with its own map', async () => {
+      await plots.createPlot('as: gardener', 'plot: north-bed');
+      await plots.createPlot('as: gardener', 'plot: south-bed');
+      await plots.createPlot('as: gardener', 'plot: east-bed');
+      await maps.createMap('as: gardener', 'map: front',
+        'plot: north-bed', 'x: 0', 'y: 0',
+        'plot: south-bed', 'x: 96', 'y: 0');
+      await maps.createMap('as: gardener', 'map: back', 'plot: east-bed', 'x: 0', 'y: 0');
+
+      await maps.checkPlacements('as: gardener',
+        'plot: north-bed', 'map: front',
+        'plot: south-bed', 'map: front',
+        'plot: east-bed', 'map: back');
+    });
+
+    it('leaves out a plot on no map', async () => {
+      await plots.createPlot('as: gardener', 'plot: north-bed');
+      await plots.createPlot('as: gardener', 'plot: loose-bed');
+      await maps.createMap('as: gardener', 'map: front', 'plot: north-bed', 'x: 0', 'y: 0');
+
+      await maps.checkPlacements('as: gardener', 'plot: north-bed', 'map: front');
+      await maps.checkNotPlaced('as: gardener', 'plot: loose-bed');
+    });
+
+    it('follows a plot moved to another map', async () => {
+      await plots.createPlot('as: gardener', 'plot: north-bed');
+      await maps.createMap('as: gardener', 'map: front', 'plot: north-bed', 'x: 0', 'y: 0');
+      await maps.createMap('as: gardener', 'map: back');
+
+      await maps.removeAllPlots('as: gardener', 'map: front');
+      await maps.placePlots('as: gardener', 'map: back', 'plot: north-bed', 'x: 0', 'y: 0');
+
+      await maps.checkPlacements('as: gardener', 'plot: north-bed', 'map: back');
+    });
+
+    it('leaves out the plots of a deleted map', async () => {
+      await plots.createPlot('as: gardener', 'plot: north-bed');
+      await maps.createMap('as: gardener', 'map: front', 'plot: north-bed', 'x: 0', 'y: 0');
+
+      await maps.deleteMap('as: gardener', 'map: front');
+
+      await maps.checkNotPlaced('as: gardener', 'plot: north-bed');
+    });
+  });
+
   describe('rejections', () => {
     it.each([
       'no name',

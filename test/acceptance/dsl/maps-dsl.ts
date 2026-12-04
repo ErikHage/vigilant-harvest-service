@@ -24,6 +24,18 @@ function plots() {
   }).identifiedBy('plot');
 }
 
+/**
+ * Which map each plot is on, as a spec writes it: each plot starts a new entry.
+ *
+ *   'plot: north-bed', 'map: front', 'plot: east-bed', 'map: back'
+ */
+function placements() {
+  return group({
+    plot: alias(),
+    map: alias(),
+  }).identifiedBy('plot');
+}
+
 export interface MapsDsl {
   /** `as`, `map`, the alias, optional `lengthInInches` (200) and `widthInInches` (100), then any plots. */
   createMap(...args: string[]): Promise<void>,
@@ -61,6 +73,10 @@ export interface MapsDsl {
   checkInvalidMapIsRejected(...args: string[]): Promise<void>,
   /** `as`, `map`, `plot`. Asserts the plot is not on the map. */
   checkNotOnMap(...args: string[]): Promise<void>,
+  /** `as`, then each plot and the map it is on. Asserts the list of placements says so. */
+  checkPlacements(...args: string[]): Promise<void>,
+  /** `as`, `plot`. Asserts the list of placements leaves the plot out. */
+  checkNotPlaced(...args: string[]): Promise<void>,
   /** `as`, `map`. Asserts it is gone. */
   deleteMap(...args: string[]): Promise<void>,
   /**
@@ -277,6 +293,21 @@ export function createMapsDsl(world: World, maps: MapsDriver, plotsDriver: Plots
       const params = parseDslArgs(args, { as: actor(), map: alias(), plot: alias(), });
 
       await maps.getExcludesPlot(await world.actorFor(params.as), world.mapNamed(params.map), world.plotNamed(params.plot));
+    },
+
+    async checkPlacements(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { as: actor(), placements: placements().atLeastOne(), });
+
+      await maps.placementsListIncludes(
+        await world.actorFor(params.as),
+        params.placements.map(({ plot, map, }) => ({ plot: world.plotNamed(plot), map: world.mapNamed(map), }))
+      );
+    },
+
+    async checkNotPlaced(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { as: actor(), plot: alias(), });
+
+      await maps.placementsListExcludesPlot(await world.actorFor(params.as), world.plotNamed(params.plot));
     },
 
     async deleteMap(...args: string[]): Promise<void> {

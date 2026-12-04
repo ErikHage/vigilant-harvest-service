@@ -70,6 +70,10 @@ support/http-client.ts the only place fetch() is called; never throws on non-2xx
   `'plot: north-bed', 'x: 0', 'y: 0', 'plot: south-bed', 'x: 96', 'y: 0', 'rotated: true'`.
   The world keeps the layout by plot alias, so a later `checkMap` compares each plot as it is
   then, after any resize.
+- **`checkPlacements` is a repeating group too.** Each `plot:` names the map it is on:
+  `'plot: north-bed', 'map: front', 'plot: east-bed', 'map: back'`. The list of placements holds
+  every placed plot, the gardener's own included, so the driver checks only the plots a spec
+  names, and their order among themselves.
 - **`createMapsTogether` and `updateMapsTogether` send their requests at once**, so the map
   writes' transactions run side by side. The aliases are made up (`together-1`, `together-1-2`,
   `together-1-added`). A spec does not name them. Without the deadlock fixes, 8 maps failed every
