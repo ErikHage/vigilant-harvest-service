@@ -18,7 +18,8 @@ export const PLOT_PROBLEMS = [
   'a name that is too long',
   'no length',
   'a length that is not a whole number',
-  'a negative width',
+  'a length of 0',
+  'a width of 0',
   'no plot type',
   'an isActive that is not true or false',
 ] as const;
@@ -36,7 +37,8 @@ const invalidPlots: Record<PlotProblem, { body: (good: NewPlot) => object, reaso
     body: good => ({ ...good, lengthInInches: 12.5, }),
     reason: 'lengthInInches must be an integer',
   },
-  'a negative width': { body: good => ({ ...good, widthInInches: -1, }), reason: 'widthInInches must be at least 0', },
+  'a length of 0': { body: good => ({ ...good, lengthInInches: 0, }), reason: 'lengthInInches must be at least 1', },
+  'a width of 0': { body: good => ({ ...good, widthInInches: 0, }), reason: 'widthInInches must be at least 1', },
   'no plot type': { body: good => withoutField(good, 'plotType'), reason: 'plotType is required', },
   'an isActive that is not true or false': {
     body: good => ({ ...good, isActive: 'yes', }),

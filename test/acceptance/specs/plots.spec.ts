@@ -32,7 +32,8 @@ describe('plots', () => {
     'a name that is too long',
     'no length',
     'a length that is not a whole number',
-    'a negative width',
+    'a length of 0',
+    'a width of 0',
     'no plot type',
     'an isActive that is not true or false',
   ])('rejects a plot with %s', async problem => {

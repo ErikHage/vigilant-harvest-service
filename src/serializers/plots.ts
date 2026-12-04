@@ -4,7 +4,8 @@ import { PlotRequest, PlotResponse, Plot } from '../services/plots/types';
 import { blankAsMissing, bodyOf, INT_MAX, optionalBoolean, optionalString, requiredInteger, requiredString } from '../validation';
 
 const NAME = { maxLength: 255, };
-const INCHES = { min: 0, max: INT_MAX, };
+// a plot has an area: at least an inch on each side, like a map
+const INCHES = { min: 1, max: INT_MAX, };
 
 /**
  * True when it isn't sent: the app's add dialog leaves it out, since plots don't retire (its B24).
