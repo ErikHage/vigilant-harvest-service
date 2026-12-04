@@ -41,6 +41,20 @@ export function expectStatus(response: ApiResponse, expected: number, what: stri
 }
 
 /**
+ * For requests sent at once: every one answered `expected`. The message lists each one that did
+ * not, with its status and body, so a run shows how many failed and why.
+ */
+export function expectEveryStatus(responses: ApiResponse[], expected: number, what: string): void {
+  const failed = responses.filter(response => response.status !== expected);
+
+  expect(
+    failed.length,
+    `${what}\n  expected: status ${expected} from all ${responses.length}\n`
+      + `  actual:   ${failed.length} did not\n${failed.map(response => `    ${describeResponse(response)}`).join('\n')}`
+  ).toBe(0);
+}
+
+/**
  * An error body says what went wrong and nothing about how: no wrapped causes,
  * and no debug parameters, which carry SQL, query params and request bodies.
  * Every error status a driver expects is checked, so each rejection test

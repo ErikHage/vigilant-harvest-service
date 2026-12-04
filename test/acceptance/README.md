@@ -70,6 +70,10 @@ support/http-client.ts the only place fetch() is called; never throws on non-2xx
   `'plot: north-bed', 'x: 0', 'y: 0', 'plot: south-bed', 'x: 96', 'y: 0', 'rotated: true'`.
   The world keeps the layout by plot alias, so a later `checkMap` compares each plot as it is
   then, after any resize.
+- **`createMapsTogether` and `updateMapsTogether` send their requests at once**, so the map
+  writes' transactions run side by side. The aliases are made up (`together-1`, `together-1-2`,
+  `together-1-added`). A spec does not name them. Without the deadlock fixes, 8 maps failed every
+  run. A pass is evidence, not proof, since a race may not happen on a given run.
 - An expected reason is matched against the raw body, where JSON escapes every quote. A reason
   with a quote in it never matches, so a driver checks the parts on each side of a quoted name.
 

@@ -195,6 +195,27 @@ describe('maps', () => {
     });
   });
 
+  // Each step sends its requests at once, so the map writes' transactions run side by side. They
+  // deadlocked in MySQL, and the service answered 500. Adding a plot that is on no map is the case
+  // that deadlocked, on a map with plots and on one without.
+  describe('writes at the same time', () => {
+    it('creates maps with plots at the same time', async () => {
+      await maps.createMapsTogether('as: gardener', 'maps: 8', 'plotsEach: 2');
+    });
+
+    it('adds a plot to maps that have plots, at the same time', async () => {
+      await maps.createMapsTogether('as: gardener', 'maps: 8', 'plotsEach: 1');
+
+      await maps.updateMapsTogether('as: gardener', 'expect: every one succeeds');
+    });
+
+    it('adds a plot to maps that have none, at the same time', async () => {
+      await maps.createMapsTogether('as: gardener', 'maps: 8', 'plotsEach: 0');
+
+      await maps.updateMapsTogether('as: gardener', 'expect: every one succeeds');
+    });
+  });
+
   describe('plots that are on a map', () => {
     it('lets a placed plot grow until it touches its neighbor', async () => {
       await plots.createPlot('as: gardener', 'plot: north-bed');

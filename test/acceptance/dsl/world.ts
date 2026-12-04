@@ -83,6 +83,9 @@ export interface World {
   nameMap(alias: string, map: CreatedMap, layout: PlannedPlacement[]): void,
   mapNamed(alias: string): CreatedMap,
   layoutOf(alias: string): PlannedPlacement[],
+  /** The aliases of the maps that createMapsTogether made, in order. */
+  nameMapsTogether(aliases: string[]): void,
+  mapsTogether(): string[],
 
   nameYear(alias: string, year: CreatedPlantingYear): void,
   yearNamed(alias: string): CreatedPlantingYear,
@@ -123,6 +126,7 @@ export function createWorld(testContext: TestContext = createTestContext()): Wor
   const plantsByAlias = new Map<string, CreatedPlant>();
   const plotsByAlias = new Map<string, CreatedPlot>();
   const mapsByAlias = new Map<string, { map: CreatedMap, layout: PlannedPlacement[] }>();
+  let mapsTogether: string[] = [];
   const yearsByAlias = new Map<string, CreatedPlantingYear>();
   const plantingsByAlias = new Map<string, CreatedPlanting>();
   const harvestsByAlias = new Map<string, CreatedHarvest>();
@@ -223,6 +227,15 @@ export function createWorld(testContext: TestContext = createTestContext()): Wor
     },
     mapNamed: alias => lookup(mapsByAlias, alias, 'map', `create one first with createMap('map: ${alias}', ...)`).map,
     layoutOf: alias => lookup(mapsByAlias, alias, 'map', `create one first with createMap('map: ${alias}', ...)`).layout,
+    nameMapsTogether: aliases => {
+      mapsTogether = aliases;
+    },
+    mapsTogether: () => {
+      if (mapsTogether.length === 0) {
+        throw new Error("no maps were made together in this spec -- make them first with createMapsTogether('maps: 8', ...)");
+      }
+      return mapsTogether;
+    },
 
     nameYear: (alias, year) => {
       yearsByAlias.set(alias, year);
@@ -290,6 +303,7 @@ export function createWorld(testContext: TestContext = createTestContext()): Wor
       plantsByAlias.clear();
       plotsByAlias.clear();
       mapsByAlias.clear();
+      mapsTogether = [];
       yearsByAlias.clear();
       plantingsByAlias.clear();
       harvestsByAlias.clear();

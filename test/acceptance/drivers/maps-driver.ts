@@ -3,6 +3,7 @@ import {
   expectBodyToContain,
   expectBodyToHaveKeys,
   expectEntriesToMatch,
+  expectEveryStatus,
   expectListEntries,
   expectRejection,
   expectStatus,
@@ -55,6 +56,13 @@ export interface MapsDriver {
   /** Creates the map with these plots on it, and asserts it answers them. */
   createMap(caller: Actor, input: NewMap, layout: Placement[]): Promise<CreatedMap>,
   getReturnsMap(caller: Actor, map: CreatedMap, layout: Placement[]): Promise<void>,
+  /**
+   * Sends every create at once, so their transactions run side by side. Each must answer 201 with
+   * its plots, and a re-read of each must show them.
+   */
+  createMapsAtOnce(caller: Actor, maps: Array<{ input: NewMap, layout: Placement[] }>): Promise<CreatedMap[]>,
+  /** Sends every PATCH at once. Each must answer 200 with its new plots, and a re-read of each must show them. */
+  updatesAtOnceReplaceLayouts(caller: Actor, updates: Array<{ map: CreatedMap, layout: Placement[] }>): Promise<void>,
   getIsNotFoundFor(caller: Actor): Promise<void>,
   /** The list has the map's own fields, and no plots. */
   listIncludesMapWithoutPlots(caller: Actor, map: CreatedMap): Promise<void>,
@@ -174,6 +182,49 @@ export function createMapsDriver(client: HttpClient, registry: ResourceRegistry)
       expectStatus(response, status.OK, what);
       expectBodyToContain(response, fieldsOf(map), what);
       expectLayout(response, layout, what);
+    },
+
+    async createMapsAtOnce(caller: Actor, maps: Array<{ input: NewMap, layout: Placement[] }>): Promise<CreatedMap[]> {
+      const what = `creating ${maps.length} maps at once`;
+      const responses = await Promise.all(
+        maps.map(({ input, layout, }) => as(caller).post('/maps', { ...input, plots: plotsBody(layout), }))
+      );
+
+      responses.forEach((response, i) => registerIfCreated(response, maps[i]!.input.name));
+      expectEveryStatus(responses, status.CREATED, what);
+
+      const created = responses.map((response, i): CreatedMap => {
+        const mapWhat = `${what}: map "${maps[i]!.input.name}"`;
+
+        expectBodyToHaveKeys(response, [ 'mapId', ], mapWhat);
+        const map: CreatedMap = { mapId: (response.body as { mapId: string }).mapId, ...maps[i]!.input, };
+
+        expectBodyToContain(response, fieldsOf(map), mapWhat);
+        expectLayout(response, maps[i]!.layout, mapWhat);
+        return map;
+      });
+
+      for (const [ i, map, ] of created.entries()) {
+        await expectUnchanged(caller, map, maps[i]!.layout, `${what}: map "${map.name}"`);
+      }
+      return created;
+    },
+
+    async updatesAtOnceReplaceLayouts(caller: Actor, updates: Array<{ map: CreatedMap, layout: Placement[] }>): Promise<void> {
+      const what = `placing plots on ${updates.length} maps at once`;
+      const responses = await Promise.all(
+        updates.map(({ map, layout, }) => as(caller).patch(`/maps/${map.mapId}`, { plots: plotsBody(layout), }))
+      );
+
+      expectEveryStatus(responses, status.OK, what);
+
+      for (const [ i, { map, layout, }, ] of updates.entries()) {
+        const mapWhat = `${what}: map "${map.name}"`;
+
+        expectBodyToContain(responses[i]!, fieldsOf(map), mapWhat);
+        expectLayout(responses[i]!, layout, mapWhat);
+        await expectUnchanged(caller, map, layout, mapWhat);
+      }
     },
 
     async getIsNotFoundFor(caller: Actor): Promise<void> {

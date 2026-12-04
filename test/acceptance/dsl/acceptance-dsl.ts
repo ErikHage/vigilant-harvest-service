@@ -54,7 +54,7 @@ export function createAcceptanceDsl(): AcceptanceDsl {
     plantCategories: createPlantCategoriesDsl(world, drivers.plantCategories),
     plants: createPlantsDsl(world, drivers.plants),
     plots: createPlotsDsl(world, drivers.plots),
-    maps: createMapsDsl(world, drivers.maps),
+    maps: createMapsDsl(world, drivers.maps, drivers.plots),
     plantingYears: createPlantingYearsDsl(world, drivers.plantingYears),
     plantings: createPlantingsDsl(world, drivers.plantings),
     planning: createPlanningDsl(world, drivers.planning),

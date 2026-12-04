@@ -1,8 +1,9 @@
 import { group, optional, parseDslArgs, required } from '@feral-auth/ts-simple-dsl';
 
-import { actor, alias } from './params';
-import { aMap, fixtureName } from '../support/fixtures';
+import { actor, alias, outcome } from './params';
+import { aMap, aPlot, fixtureName, NewMap } from '../support/fixtures';
 import { MAP_PROBLEMS, MapsDriver } from '../drivers/maps-driver';
+import { PlotsDriver } from '../drivers/plots-driver';
 import { Placement } from '../support/resources';
 import { PlannedPlacement, World } from './world';
 
@@ -62,9 +63,25 @@ export interface MapsDsl {
   checkNotOnMap(...args: string[]): Promise<void>,
   /** `as`, `map`. Asserts it is gone. */
   deleteMap(...args: string[]): Promise<void>,
+  /**
+   * `as`, `maps` (at least 2), `plotsEach` (0 or more). Makes the plots one at a time, then sends
+   * every map's create at once, each with its own plots in a row. Each map is long enough for one
+   * more plot, which updateMapsTogether adds.
+   */
+  createMapsTogether(...args: string[]): Promise<void>,
+  /**
+   * `as`, `expect: every one succeeds`. For each map createMapsTogether made, makes one new plot,
+   * then sends every map's PATCH at once: each moves its plots down and adds its new plot.
+   */
+  updateMapsTogether(...args: string[]): Promise<void>,
 }
 
-export function createMapsDsl(world: World, maps: MapsDriver): MapsDsl {
+/** Plots in a row along x, 100 inches apart: a plot is 96 long, so neighbors do not touch. */
+const PLOT_SPACING = 100;
+/** Where updateMapsTogether moves the plots: a plot is 48 wide, and the map 100, so they still fit. */
+const MOVED_Y = 52;
+
+export function createMapsDsl(world: World, maps: MapsDriver, plotsDriver: PlotsDriver): MapsDsl {
   const toPlanned = (sent: Array<{ plot: string, x: number, y: number, rotated: boolean }>): PlannedPlacement[] =>
     sent.map(({ plot, x, y, rotated, }) => ({ plot, x, y, rotated, }));
 
@@ -266,6 +283,65 @@ export function createMapsDsl(world: World, maps: MapsDriver): MapsDsl {
       const params = parseDslArgs(args, { as: actor(), map: alias(), });
 
       await maps.deleteRemovesMap(await world.actorFor(params.as), world.mapNamed(params.map));
+    },
+
+    async createMapsTogether(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { as: actor(), maps: required().asInteger(), plotsEach: required().asInteger(), });
+
+      if (params.maps < 2 || params.plotsEach < 0) {
+        throw new Error(`createMapsTogether needs 'maps: 2' or more and 'plotsEach: 0' or more -- got ${params.maps} and ${params.plotsEach}`);
+      }
+
+      const caller = await world.actorFor(params.as);
+      const batch: Array<{ mapAlias: string, input: NewMap, layout: PlannedPlacement[] }> = [];
+
+      for (let i = 1; i <= params.maps; i++) {
+        const layout: PlannedPlacement[] = [];
+
+        for (let j = 0; j < params.plotsEach; j++) {
+          const plot = `together-${i}-${j + 1}`;
+
+          world.namePlot(plot, await plotsDriver.createPlot(caller, aPlot({ friendlyName: fixtureName(plot), })));
+          layout.push({ plot, x: PLOT_SPACING * j, y: 0, rotated: false, });
+        }
+
+        const mapAlias = `together-${i}`;
+        const input = aMap({ name: fixtureName(mapAlias), lengthInInches: PLOT_SPACING * (params.plotsEach + 1), widthInInches: 100, });
+
+        batch.push({ mapAlias, input, layout, });
+      }
+
+      const created = await maps.createMapsAtOnce(caller, batch.map(({ input, layout, }) => ({ input, layout: resolve(layout), })));
+
+      created.forEach((map, i) => world.nameMap(batch[i]!.mapAlias, map, batch[i]!.layout));
+      world.nameMapsTogether(batch.map(({ mapAlias, }) => mapAlias));
+    },
+
+    async updateMapsTogether(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { as: actor(), expect: outcome('every one succeeds'), });
+      const caller = await world.actorFor(params.as);
+      const together = world.mapsTogether();
+      const layouts = new Map<string, PlannedPlacement[]>();
+
+      for (const mapAlias of together) {
+        const current = world.layoutOf(mapAlias);
+        const added = `${mapAlias}-added`;
+
+        world.namePlot(added, await plotsDriver.createPlot(caller, aPlot({ friendlyName: fixtureName(added), })));
+        layouts.set(mapAlias, [
+          ...current.map(placement => ({ ...placement, y: MOVED_Y, })),
+          { plot: added, x: PLOT_SPACING * current.length, y: 0, rotated: false, },
+        ]);
+      }
+
+      await maps.updatesAtOnceReplaceLayouts(
+        caller,
+        together.map(mapAlias => ({ map: world.mapNamed(mapAlias), layout: resolve(layouts.get(mapAlias)!), }))
+      );
+
+      for (const mapAlias of together) {
+        world.nameMap(mapAlias, world.mapNamed(mapAlias), layouts.get(mapAlias)!);
+      }
     },
   };
 }
