@@ -178,9 +178,13 @@ async function updateMap(updateRequest: MapUpdateRequest): Promise<GardenMapWith
   }
 }
 
+/**
+ * One statement, but run in a transaction so that a deadlock is retried: the cascade deletes the
+ * map's placements, which can deadlock with a map write that inserts placements at the same time.
+ */
 async function deleteMapById(mapId: string): Promise<void> {
   try {
-    await datasource.deleteMapById(mapId);
+    await db.withTransaction(async transaction => datasource.deleteMapById(transaction, mapId));
   } catch (err) {
     throw new FeralError('Error deleting map by id', ensureError(err)).withDebugParams({ mapId, });
   }

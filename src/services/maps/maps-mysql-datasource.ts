@@ -133,8 +133,8 @@ async function getMapWithPlots(mapId: string): Promise<GardenMapWithPlots> {
 }
 
 // its placements go with it, by ON DELETE CASCADE; an id nothing holds deletes nothing
-async function deleteMapById(mapId: string): Promise<void> {
-  await db.execQuery({ sql: queries.maps.deleteById, params: [ mapId, ], });
+async function deleteMapById(executor: Transaction, mapId: string): Promise<void> {
+  await executor.execQuery({ sql: queries.maps.deleteById, params: [ mapId, ], });
 }
 
 export default {

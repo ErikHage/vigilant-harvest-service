@@ -69,6 +69,14 @@ interface FeralErrorDetails {
   debugParams: object,
 }
 
+/**
+ * A status that tells the client what to do, so it and its reason pass through every wrapper: a
+ * client error (4xx), and a 503, which says to send the same request again.
+ */
+function keepsItsReason(status: number): boolean {
+  return (status >= 400 && status < 500) || status === 503;
+}
+
 export class FeralError extends Error {
   status: number;
   debugParams: object;
@@ -78,8 +86,8 @@ export class FeralError extends Error {
     super(message);
     this.name = 'FeralError';
     this.feralCause = cause;
-    // a client error keeps its status through every layer that wraps it
-    this.status = cause !== undefined && cause.status >= 400 && cause.status < 500 ? cause.status : 500;
+    // a client error, or a 503, keeps its status through every layer that wraps it
+    this.status = cause !== undefined && keepsItsReason(cause.status) ? cause.status : 500;
     this.debugParams = {};
   }
 
@@ -89,14 +97,14 @@ export class FeralError extends Error {
   }
 
   /**
-   * The error as a client sees it. A client error is described by the error
-   * that set its status, the deepest one in the chain to carry it: that one
-   * says why ("Planting has harvests"), where the wrappers above it only say
-   * what was being done. A server error is described by the outermost one, so
-   * nothing about its cause reaches the client.
+   * The error as a client sees it. A client error, or a 503, is described by
+   * the error that set its status, the deepest one in the chain to carry it:
+   * that one says why ("Planting has harvests"), where the wrappers above it
+   * only say what was being done. Any other server error is described by the
+   * outermost one, so nothing about its cause reaches the client.
    */
   toResponse(): FeralErrorResponse {
-    const source = this.status >= 400 && this.status < 500 ? this.originOfStatus() : this;
+    const source = keepsItsReason(this.status) ? this.originOfStatus() : this;
 
     return {
       name: source.name,
