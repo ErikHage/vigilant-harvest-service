@@ -11,7 +11,9 @@ import {
   MapResponse,
   MapUpdateRequest,
   MapWithPlotsResponse,
-  PlacementRequest
+  Placement,
+  PlacementRequest,
+  PlacementResponse
 } from '../services/maps/types';
 import {
   bodyOf,
@@ -121,6 +123,17 @@ const maps = {
   },
 };
 
+const placements = {
+  toResponse: function(placement: Placement): PlacementResponse {
+    return {
+      plotId: placement.plotId,
+      mapId: placement.mapId,
+      mapName: placement.mapName,
+    };
+  },
+};
+
 export default {
   maps,
+  placements,
 }

@@ -42,6 +42,17 @@ const mapPlots = {
   // the same, with a shared lock on each placement and plot read, held until the transaction ends
   getByMapIdForShare: `${getByMapId} LOCK IN SHARE MODE`,
 
+  /**
+   * Every placement, with its map's name, without a lock: the app reads it to say which plots are
+   * taken, and a map write still refuses a plot that is on another map.
+   */
+  listWithMapNames: `
+    SELECT mp.plot_id, mp.map_id, m.name AS map_name
+      FROM map_plots mp
+      JOIN maps m ON m.map_id = mp.map_id
+     ORDER BY m.name, mp.plot_id
+  `,
+
   getMapIdByPlotId: 'SELECT map_id FROM map_plots WHERE plot_id = ? LOCK IN SHARE MODE',
 
   /**

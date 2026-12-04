@@ -1,4 +1,14 @@
-import { GardenMap, MapCreateRequest, MapPlot, MapPlotRow, MapRow, MapUpdateRequest, PlacementRequest } from './types';
+import {
+  GardenMap,
+  MapCreateRequest,
+  MapPlot,
+  MapPlotRow,
+  MapRow,
+  MapUpdateRequest,
+  Placement,
+  PlacementRequest,
+  PlacementRow
+} from './types';
 
 import mysqlUtils from '../../database/mysql-utils';
 
@@ -74,7 +84,18 @@ const mapPlots = {
   },
 };
 
+const placements = {
+  fromRow: function(row: PlacementRow): Placement {
+    return {
+      plotId: row.plot_id,
+      mapId: row.map_id,
+      mapName: row.map_name,
+    };
+  },
+};
+
 export default {
   maps,
   mapPlots,
+  placements,
 }

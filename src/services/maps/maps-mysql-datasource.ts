@@ -9,7 +9,9 @@ import {
   MapPlotRow,
   MapRow,
   MapUpdateRequest,
+  Placement,
   PlacementRequest,
+  PlacementRow,
   PlotPlacementRow
 } from './types';
 
@@ -53,6 +55,13 @@ async function listMaps(): Promise<GardenMap[]> {
   const results = await db.execQuery<MapRow[]>({ sql: queries.maps.list, params: [], });
 
   return results.map(rowMapper.maps.fromRow);
+}
+
+/** Every placement, by map name and then plot id. A plot on no map is not in it. */
+async function listPlacements(): Promise<Placement[]> {
+  const results = await db.execQuery<PlacementRow[]>({ sql: queries.mapPlots.listWithMapNames, params: [], });
+
+  return results.map(rowMapper.placements.fromRow);
 }
 
 async function nameIsTaken(executor: Transaction, name: string): Promise<boolean> {
@@ -155,6 +164,7 @@ export default {
   insertMap,
   getMap,
   listMaps,
+  listPlacements,
   nameIsTaken,
   nameIsTakenByOtherMap,
   updateMapFields,

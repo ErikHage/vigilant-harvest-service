@@ -84,6 +84,19 @@ export interface MapWithPlotsResponse extends MapResponse {
   plots: MapPlotResponse[],
 }
 
+/** Which map a plot is on. A plot on no map has none. */
+export interface Placement {
+  plotId: string,
+  mapId: string,
+  mapName: string,
+}
+
+export interface PlacementResponse {
+  plotId: string,
+  mapId: string,
+  mapName: string,
+}
+
 export interface MapRow extends RowDataPacket {
   map_id: string,
   name: string,
@@ -104,6 +117,13 @@ export interface MapPlotRow extends RowDataPacket {
   x: number,
   y: number,
   rotated: number, // TINYINT: 1 or 0
+}
+
+/** A placement joined to its map's name. */
+export interface PlacementRow extends RowDataPacket {
+  plot_id: string,
+  map_id: string,
+  map_name: string,
 }
 
 /** A plot a request names, with the map it is on now, if any. */

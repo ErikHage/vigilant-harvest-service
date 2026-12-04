@@ -46,6 +46,8 @@ const buildRouter = (): Express => {
 
   apiRouter.post('/maps', mapHandlers.createMap);
   apiRouter.get('/maps', mapHandlers.listMaps);
+  // before /maps/:mapId, which would take 'placements' as an id
+  apiRouter.get('/maps/placements', mapHandlers.listPlacements);
   apiRouter.get('/maps/:mapId', mapHandlers.getMapById);
   apiRouter.patch('/maps/:mapId', mapHandlers.updateMap);
   apiRouter.delete('/maps/:mapId', mapHandlers.deleteMapById);

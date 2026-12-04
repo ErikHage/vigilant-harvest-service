@@ -23,6 +23,14 @@ async function listMaps(request: Request, response: Response): Promise<void> {
     .send(maps.map(mapSerializers.maps.toResponse));
 }
 
+async function listPlacements(request: Request, response: Response): Promise<void> {
+  const placements = await mapsService.listPlacements();
+
+  response
+    .status(httpStatus.OK)
+    .send(placements.map(mapSerializers.placements.toResponse));
+}
+
 async function getMapById(request: Request, response: Response): Promise<void> {
   const mapId = routeParam(request, 'mapId');
   const map = await mapsService.getMapById(mapId);
@@ -51,6 +59,7 @@ async function deleteMapById(request: Request, response: Response): Promise<void
 export default {
   createMap: tryDecorator.decorate(createMap),
   listMaps: tryDecorator.decorate(listMaps),
+  listPlacements: tryDecorator.decorate(listPlacements),
   getMapById: tryDecorator.decorate(getMapById),
   updateMap: tryDecorator.decorate(updateMap),
   deleteMapById: tryDecorator.decorate(deleteMapById),

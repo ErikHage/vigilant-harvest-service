@@ -5,7 +5,7 @@ import { ensureError, FeralError } from '../../errors';
 import { ConflictError, ValidationError } from '../../errors/common';
 import datasource from './maps-mysql-datasource';
 import { Dimensions, findLayoutProblems, footprintOf, hasLayoutProblems, Position } from './map-geometry';
-import { GardenMap, GardenMapWithPlots, MapCreateRequest, MapUpdateRequest, PlacementRequest } from './types';
+import { GardenMap, GardenMapWithPlots, MapCreateRequest, MapUpdateRequest, Placement, PlacementRequest } from './types';
 
 /** A plot as the layout check needs it: its id, its name for the message, its size and position. */
 interface LayoutPlot extends Dimensions, Position {
@@ -140,6 +140,15 @@ async function listMaps(): Promise<GardenMap[]> {
   }
 }
 
+/** Which map each placed plot is on, in one read, so a client need not read every map. */
+async function listPlacements(): Promise<Placement[]> {
+  try {
+    return await datasource.listPlacements();
+  } catch (err) {
+    throw new FeralError('Error fetching placements', ensureError(err));
+  }
+}
+
 /**
  * Writes the fields the PATCH sent. The map's row is locked first, so the layout checked is the
  * layout written. A new size is checked against the plots sent, or against the current plots
@@ -194,6 +203,7 @@ export default {
   createMap,
   getMapById,
   listMaps,
+  listPlacements,
   updateMap,
   deleteMapById,
   assertPlacedPlotFits,
