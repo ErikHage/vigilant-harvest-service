@@ -47,13 +47,18 @@ const mapPlots = {
   /**
    * Each plot a request names, by its ids, with the map it is on now (NULL for none). The shared
    * lock keeps each plot's size as read until the transaction ends.
+   *
+   * The lock is on the plots rows only (`OF p`), and map_plots is read without a lock. A plot on
+   * no map has no map_plots row, so a lock there would be a gap lock, and two map writes that
+   * each hold one and then insert into that gap deadlock. A plot placed on two maps at once still
+   * meets the map_plots primary key.
    */
   buildGetPlotsByIds: (count: number): string => `
     SELECT p.plot_id, p.friendly_name, p.length_in_inches, p.width_in_inches, mp.map_id
       FROM plots p
       LEFT JOIN map_plots mp ON mp.plot_id = p.plot_id
      WHERE p.plot_id IN (${placeholders(count)})
-      LOCK IN SHARE MODE
+       FOR SHARE OF p
   `,
 
   /** One row per placement: plot_id, map_id, x, y, rotated. */
@@ -62,7 +67,14 @@ const mapPlots = {
     VALUES ${Array.from({ length: count, }, () => '(?,?,?,?,?)').join(', ')}
   `,
 
-  deleteByMapId: 'DELETE FROM map_plots WHERE map_id = ?',
+  // the plots on a map, without a lock: the caller holds the map's row, which every map write takes
+  getPlotIdsByMapId: 'SELECT plot_id FROM map_plots WHERE map_id = ?',
+
+  /**
+   * Deletes placements by their primary key, which locks those rows only. A delete by map_id would
+   * lock the gap in idx_map_plots_map_id, and a map write inserting into the same gap deadlocks.
+   */
+  buildDeleteByPlotIds: (count: number): string => `DELETE FROM map_plots WHERE plot_id IN (${placeholders(count)})`,
 };
 
 export default {

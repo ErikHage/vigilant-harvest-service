@@ -113,9 +113,23 @@ async function getPlotsByIds(executor: Transaction, plotIds: string[]): Promise<
   }));
 }
 
-/** Deletes every placement on the map, then writes these. An empty list leaves the map with no plots. */
+/**
+ * Deletes every placement on the map, then writes these. An empty list leaves the map with no plots.
+ * The caller must hold the map's row (a new map's, or one read `forUpdate`), so no other map write
+ * changes the placements between the read and the delete.
+ */
 async function replacePlacements(executor: Transaction, mapId: string, placements: PlacementRequest[]): Promise<void> {
-  await executor.execQuery({ sql: queries.mapPlots.deleteByMapId, params: [ mapId, ], });
+  const current = await executor.execQuery<Array<RowDataPacket & { plot_id: string }>>({
+    sql: queries.mapPlots.getPlotIdsByMapId,
+    params: [ mapId, ],
+  });
+
+  if (current.length > 0) {
+    await executor.execQuery({
+      sql: queries.mapPlots.buildDeleteByPlotIds(current.length),
+      params: current.map(row => row.plot_id),
+    });
+  }
 
   if (placements.length > 0) {
     await executor.execQuery({
