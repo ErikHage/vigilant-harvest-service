@@ -2,10 +2,11 @@ USE feral_auth;
 
 -- do not indent the keys, whitespace in them is bad
 INSERT INTO key_pairs
-  (key_id, key_name, public_key, private_key, expiration)
+  (key_id, key_name, algorithm, public_key, private_key, expiration)
 VALUES (
 'ce751d18-222a-4458-a988-b4a1340d4b2f',
 'VigilantHarvestKey1',
+'RS256',
 '-----BEGIN PUBLIC KEY-----
 MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoihoN7FDlQXnROR6ovSm
 hSwj3F73ePzcqX7d0WWL/lxitDO/UVG6WLyfY9T4+ougGNoVi4oYCpg/pLSOHnVV
