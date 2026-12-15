@@ -21,7 +21,7 @@
     "test:unit": "vitest run --config test/unit/vitest.config.mts"
   },
   "dependencies": {
-    "@feral-auth/token-verifier": "0.2.0",
+    "@feral-auth/token-verifier": "0.3.0",
     "cors": "^2.8.5",
     "db-migrate": "^0.11.14",
     "db-migrate-mysql": "^3.0.0",
