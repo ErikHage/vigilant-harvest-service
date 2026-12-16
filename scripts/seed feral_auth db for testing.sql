@@ -46,8 +46,8 @@ G2WiC0V4c7hfvruRpVIrySgzGt2+cfmTqq1EDgM1khzjpWMi1GUfLw==
 '2028-07-19 19:07:36');
 
 INSERT INTO applications
-  (application_id, application_name, application_url, scope, key_pair_id, mascot_asset_path)
+  (application_id, application_name, application_url, key_pair_id, mascot_asset_path)
 VALUES
   ('82d7d287-978b-4df1-bc3d-526838b2465b', 'Vigilant Harvest',
-  'http://localhost:5174/vigilant-harvest', 'vigilant', 'ce751d18-222a-4458-a988-b4a1340d4b2f', 'ai-owl.jpg');
+  'http://localhost:5174/vigilant-harvest', 'ce751d18-222a-4458-a988-b4a1340d4b2f', 'ai-owl.jpg');
 
