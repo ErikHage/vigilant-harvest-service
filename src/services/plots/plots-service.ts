@@ -33,10 +33,11 @@ async function upsertPlot(plotRequest: PlotRequest): Promise<Plot> {
     }
 
     // An update by an id nothing holds is a 404 from the datasource, and writes nothing. A plot
-    // on a map must still fit it at its new size: a 409 otherwise, and the write is rolled back.
+    // on a map in the latest year is resized there too, and must still fit it at its new size: a
+    // 409 otherwise, and the write is rolled back. Earlier years' maps keep the size they had.
     await db.withTransaction(async transaction => {
       await datasource.updatePlot(transaction, plot);
-      await mapsService.assertPlacedPlotFits(transaction, plot.plotId);
+      await mapsService.resizePlacedPlot(transaction, plot.plotId, plot);
     });
 
     return await datasource.getPlotById(plot.plotId);

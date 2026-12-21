@@ -15,13 +15,11 @@ import {
 const ID = { maxLength: 36, };
 
 /**
- * The plantings to carry forward. Required with a previous year, so a client says what it
- * means, even if that is nothing; without one there is nothing to carry, so it may be left out
- * or empty.
+ * Ids of what to bring from the previous year: the plantings to carry forward, or the maps to
+ * copy. Required with a previous year, so a client says what it means, even if that is nothing;
+ * without one there is nothing to bring, so it may be left out or empty.
  */
-function carryForwardPlantingIds(value: unknown, previousPlantingYear: number | undefined): string[] {
-  const field = 'carryForwardPlantingIds';
-
+function idsFromPreviousYear(value: unknown, previousPlantingYear: number | undefined, field: string, noun: string): string[] {
   if (previousPlantingYear === undefined) {
     if (value !== undefined && value !== null && (!Array.isArray(value) || value.length > 0)) {
       throw new BadRequestError(`${field} must be empty without a previousPlantingYear`);
@@ -33,7 +31,7 @@ function carryForwardPlantingIds(value: unknown, previousPlantingYear: number | 
 
   const repeated = ids.filter((id, index) => ids.indexOf(id) !== index);
   if (repeated.length > 0) {
-    throw new BadRequestError(`${field} lists a planting more than once: ${[ ...new Set(repeated), ].join(', ')}`);
+    throw new BadRequestError(`${field} lists a ${noun} more than once: ${[ ...new Set(repeated), ].join(', ')}`);
   }
 
   return ids;
@@ -54,7 +52,8 @@ export default {
 
     return {
       previousPlantingYear,
-      carryForwardPlantingIds: carryForwardPlantingIds(body.carryForwardPlantingIds, previousPlantingYear),
+      carryForwardPlantingIds: idsFromPreviousYear(body.carryForwardPlantingIds, previousPlantingYear, 'carryForwardPlantingIds', 'planting'),
+      copyMapIds: idsFromPreviousYear(body.copyMapIds, previousPlantingYear, 'copyMapIds', 'map'),
       plantingYear: requiredYear(body.plantingYear, 'plantingYear'),
       lastFrostDate: requiredLocalDate(body.lastFrostDate, 'lastFrostDate'),
       targetPlantingDate: requiredLocalDate(body.targetPlantingDate, 'targetPlantingDate'),

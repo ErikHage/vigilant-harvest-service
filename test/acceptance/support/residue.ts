@@ -44,8 +44,6 @@ export async function findResidue(client: HttpClient): Promise<string[]> {
   await named('/plantings', 'name', 'planting');
   await named('/plants', 'friendlyName', 'plant');
   await named('/plots', 'friendlyName', 'plot');
-  // a map's placements go with it, by the foreign key
-  await named('/maps', 'name', 'map');
   await named('/activity-schedules', 'name', 'activity schedule');
 
   for (const category of entriesOf(await client.get('/plant-categories'))) {
@@ -58,9 +56,17 @@ export async function findResidue(client: HttpClient): Promise<string[]> {
       .forEach(subcategory => found.push(`plant subcategory ${String(subcategory.subcategoryName)}`));
   }
 
-  const testYears = entriesOf(await client.get('/planting-years'))
-    .map(entry => entry.plantingYear)
-    .filter(isTestYear);
+  const years = entriesOf(await client.get('/planting-years')).map(entry => entry.plantingYear);
+
+  // maps are listed by year; every year, not just the test years, in case a map was made in a real
+  // one. A map's placements go with it, by the foreign key.
+  for (const year of years) {
+    entriesOf(await client.get(`/maps?plantingYear=${String(year)}`))
+      .filter(entry => isTestName(entry.name))
+      .forEach(entry => found.push(`map ${String(entry.name)} in ${String(year)}`));
+  }
+
+  const testYears = years.filter(isTestYear);
 
   for (const year of testYears) {
     found.push(`planting year ${String(year)}`);

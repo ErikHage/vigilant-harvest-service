@@ -27,6 +27,9 @@ export const NEW_YEAR_PROBLEMS = [
   'a previous year but no carry-forward list',
   'a carry-forward list without a previous year',
   'a planting carried forward twice',
+  'a previous year but no map copy list',
+  'a map copy list without a previous year',
+  'a map copied twice',
 ] as const;
 
 export type NewYearProblem = (typeof NEW_YEAR_PROBLEMS)[number];
@@ -81,6 +84,19 @@ const invalidYears: Record<NewYearProblem, { body: (good: NewPlantingYear) => ob
     body: good => ({ ...good, carryForwardPlantingIds: [ 'some-planting', 'some-planting', ], }),
     reason: 'carryForwardPlantingIds lists a planting more than once',
   },
+  // as with plantings, the client says which maps it copies, even if that is none
+  'a previous year but no map copy list': {
+    body: good => withoutField(good, 'copyMapIds'),
+    reason: 'copyMapIds is required',
+  },
+  'a map copy list without a previous year': {
+    body: good => ({ ...withoutField(good, 'previousPlantingYear'), copyMapIds: [ 'some-map', ], }),
+    reason: 'copyMapIds must be empty without a previousPlantingYear',
+  },
+  'a map copied twice': {
+    body: good => ({ ...good, copyMapIds: [ 'some-map', 'some-map', ], }),
+    reason: 'copyMapIds lists a map more than once',
+  },
 };
 
 export interface PlantingYearsDriver {
@@ -98,6 +114,8 @@ export interface PlantingYearsDriver {
   createAsTheAppSendsItSucceeds(caller: Actor, good: NewPlantingYear): Promise<void>,
   /** Carrying forward plantings that aren't planted plantings of the previous year; the year isn't made. */
   createCarryingForwardIsRejectedAsBadRequest(caller: Actor, input: NewPlantingYear, plantingNames: string[]): Promise<void>,
+  /** Copying maps that aren't maps of the previous year; the year isn't made. */
+  createCopyingMapsIsRejectedAsBadRequest(caller: Actor, input: NewPlantingYear, mapNames: string[]): Promise<void>,
 }
 
 export function createPlantingYearsDriver(client: HttpClient, registry: ResourceRegistry): PlantingYearsDriver {
@@ -155,6 +173,22 @@ export function createPlantingYearsDriver(client: HttpClient, registry: Resource
 
       registerIfCreated(response, input.plantingYear);
       expectRejection(response, status.BAD_REQUEST, "can't be carried forward", what);
+      expectStatus(
+        await as(caller).get(`/planting-years/${input.plantingYear}`),
+        status.NOT_FOUND,
+        `${what}: re-reading the year`
+      );
+    },
+
+    async createCopyingMapsIsRejectedAsBadRequest(caller: Actor, input: NewPlantingYear, mapNames: string[]): Promise<void> {
+      const what = `creating planting year ${input.plantingYear}, copying maps ${mapNames.join(', ')}`;
+      const response = await as(caller).put('/planting-years', input);
+
+      registerIfCreated(response, input.plantingYear);
+      expectRejection(response, status.BAD_REQUEST, "can't be copied", what);
+      for (const mapId of input.copyMapIds) {
+        expectRejection(response, status.BAD_REQUEST, mapId, what);
+      }
       expectStatus(
         await as(caller).get(`/planting-years/${input.plantingYear}`),
         status.NOT_FOUND,
@@ -230,6 +264,7 @@ export function createPlantingYearsDriver(client: HttpClient, registry: Resource
         plantingYear: year.plantingYear,
         previousPlantingYear: year.plantingYear - 1,
         carryForwardPlantingIds: [],
+        copyMapIds: [],
         lastFrostDate: `${year.plantingYear}-05-01`,
         targetPlantingDate: `${year.plantingYear}-05-15`,
       });

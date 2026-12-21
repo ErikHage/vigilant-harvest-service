@@ -5,7 +5,7 @@ import { createAcceptanceDsl } from '../dsl/acceptance-dsl';
 // A plot is 96 inches long and 48 wide, and a map 200 by 100, unless a step says otherwise.
 // x and y are a plot's top-left corner. Length lies on x, and a rotated plot's length lies on y.
 describe('maps', () => {
-  const { maps, plots, cleanup, } = createAcceptanceDsl();
+  const { maps, plots, plantingYears, cleanup, } = createAcceptanceDsl();
 
   afterEach(cleanup);
 
@@ -157,6 +157,8 @@ describe('maps', () => {
 
   describe('rejections', () => {
     it.each([
+      'no planting year',
+      'a planting year that does not exist',
       'no name',
       'a length of 0',
       'a width that is not a whole number',
@@ -244,6 +246,161 @@ describe('maps', () => {
   // Each step sends its requests at once, so the map writes' transactions run side by side. They
   // deadlocked in MySQL, and the service answered 500. Adding a plot that is on no map is the case
   // that deadlocked, on a map with plots and on one without.
+  describe('years', () => {
+    it('lists a map in its own year only', async () => {
+      await plantingYears.createYear('as: gardener', 'year: this-season');
+      await plantingYears.createYear('as: gardener', 'year: other-season');
+
+      await maps.createMap('as: gardener', 'map: garden', 'year: this-season');
+
+      await maps.checkListed('as: gardener', 'map: garden');
+      await maps.checkNotListed('as: gardener', 'map: garden', 'year: other-season');
+    });
+
+    it('lets two years each have a map of the same name', async () => {
+      await plantingYears.createYear('as: gardener', 'year: this-season');
+      await plantingYears.createYear('as: gardener', 'year: other-season');
+      await maps.createMap('as: gardener', 'map: garden', 'year: this-season');
+
+      await maps.createMap('as: gardener', 'map: same-garden', 'year: other-season', 'nameOf: garden');
+
+      await maps.checkListed('as: gardener', 'map: garden');
+      await maps.checkListed('as: gardener', 'map: same-garden');
+    });
+
+    it('puts a plot on one map in each of two years', async () => {
+      await plantingYears.createYear('as: gardener', 'year: this-season');
+      await plantingYears.createYear('as: gardener', 'year: other-season');
+      await plots.createPlot('as: gardener', 'plot: north-bed');
+      await maps.createMap('as: gardener', 'map: garden', 'year: this-season', 'plot: north-bed', 'x: 0', 'y: 0');
+
+      await maps.createMap('as: gardener', 'map: other-garden', 'year: other-season', 'plot: north-bed', 'x: 100', 'y: 0');
+
+      await maps.checkPlacements('as: gardener', 'plot: north-bed', 'map: garden');
+      await maps.checkPlacements('as: gardener', 'plot: north-bed', 'map: other-garden');
+    });
+
+    it('rejects a list of maps, or of placements, with no year', async () => {
+      await maps.checkListWithoutYearIsRejected('as: gardener');
+    });
+
+    it('rejects moving a map to another year', async () => {
+      await maps.createMap('as: gardener', 'map: garden');
+
+      await maps.checkYearChangeIsRejected('as: gardener', 'map: garden');
+    });
+  });
+
+  // A placement keeps the plot's size it was placed at. Resizing a plot resizes its placement in
+  // the latest year only, so an earlier year's map keeps its beds as they were.
+  describe('sizes across years', () => {
+    it('leaves an earlier year\'s map as it was when a plot grows, even into a neighbor there', async () => {
+      await plantingYears.createYear('as: gardener', 'year: earlier');
+      await plots.createPlot('as: gardener', 'plot: north-bed');
+      await plots.createPlot('as: gardener', 'plot: south-bed');
+      await maps.createMap('as: gardener', 'map: old-garden', 'year: earlier',
+        'plot: north-bed', 'x: 0', 'y: 0',
+        'plot: south-bed', 'x: 100', 'y: 0');
+      await plantingYears.createYear('as: gardener', 'year: later', 'previous: earlier');
+
+      await plots.updatePlot('as: gardener', 'plot: north-bed', 'lengthInInches: 150');
+
+      await maps.checkMap('as: gardener', 'map: old-garden');
+    });
+
+    it('keeps the size a plot was placed at when it is moved on its map', async () => {
+      await plantingYears.createYear('as: gardener', 'year: earlier');
+      await plots.createPlot('as: gardener', 'plot: north-bed');
+      await maps.createMap('as: gardener', 'map: old-garden', 'year: earlier', 'plot: north-bed', 'x: 0', 'y: 0');
+      await plantingYears.createYear('as: gardener', 'year: later', 'previous: earlier');
+      await plots.updatePlot('as: gardener', 'plot: north-bed', 'lengthInInches: 120');
+
+      await maps.placePlots('as: gardener', 'map: old-garden', 'plot: north-bed', 'x: 0', 'y: 52');
+
+      await maps.checkMap('as: gardener', 'map: old-garden');
+    });
+
+    it('places a plot taken off a map and put back at its size now', async () => {
+      await plantingYears.createYear('as: gardener', 'year: earlier');
+      await plots.createPlot('as: gardener', 'plot: north-bed');
+      await plots.createPlot('as: gardener', 'plot: south-bed');
+      await maps.createMap('as: gardener', 'map: old-garden', 'year: earlier',
+        'plot: north-bed', 'x: 0', 'y: 0',
+        'plot: south-bed', 'x: 0', 'y: 52');
+      await plantingYears.createYear('as: gardener', 'year: later', 'previous: earlier');
+      await plots.updatePlot('as: gardener', 'plot: north-bed', 'lengthInInches: 120');
+      await maps.placePlots('as: gardener', 'map: old-garden', 'plot: south-bed', 'x: 0', 'y: 52');
+
+      await maps.placePlots('as: gardener', 'map: old-garden',
+        'plot: north-bed', 'x: 0', 'y: 0',
+        'plot: south-bed', 'x: 0', 'y: 52');
+
+      await maps.checkMap('as: gardener', 'map: old-garden');
+    });
+  });
+
+  describe('copying a year\'s maps', () => {
+    it('copies the chosen maps into a new year, and leaves the rest', async () => {
+      await plantingYears.createYear('as: gardener', 'year: earlier');
+      await plots.createPlot('as: gardener', 'plot: north-bed');
+      await plots.createPlot('as: gardener', 'plot: south-bed');
+      await maps.createMap('as: gardener', 'map: front', 'year: earlier',
+        'plot: north-bed', 'x: 0', 'y: 0',
+        'plot: south-bed', 'x: 104', 'y: 0', 'rotated: true');
+      await maps.createMap('as: gardener', 'map: back', 'year: earlier');
+
+      await plantingYears.createYear('as: gardener', 'year: later', 'previous: earlier', 'copy: front');
+
+      await maps.checkMap('as: gardener', 'map: front-later');
+      await maps.checkListed('as: gardener', 'map: front-later');
+      await maps.checkNotListed('as: gardener', 'map: back', 'year: later');
+      await maps.checkPlacements('as: gardener', 'plot: north-bed', 'map: front-later', 'plot: south-bed', 'map: front-later');
+      await maps.checkMap('as: gardener', 'map: front');
+      await maps.checkPlacements('as: gardener', 'plot: north-bed', 'map: front', 'plot: south-bed', 'map: front');
+    });
+
+    it('copies no map when none is chosen', async () => {
+      await plantingYears.createYear('as: gardener', 'year: earlier');
+      await maps.createMap('as: gardener', 'map: front', 'year: earlier');
+
+      await plantingYears.createYear('as: gardener', 'year: later', 'previous: earlier');
+
+      await maps.checkNoMaps('as: gardener', 'year: later');
+    });
+
+    it('resizes a plot on the copy, and leaves the map it was copied from', async () => {
+      await plantingYears.createYear('as: gardener', 'year: earlier');
+      await plots.createPlot('as: gardener', 'plot: north-bed');
+      await maps.createMap('as: gardener', 'map: front', 'year: earlier', 'plot: north-bed', 'x: 0', 'y: 0');
+      await plantingYears.createYear('as: gardener', 'year: later', 'previous: earlier', 'copy: front');
+
+      await plots.updatePlot('as: gardener', 'plot: north-bed', 'lengthInInches: 120');
+
+      await maps.checkMap('as: gardener', 'map: front-later');
+      await maps.checkMap('as: gardener', 'map: front');
+    });
+
+    it('copies a placement at the size it had, not the plot\'s size now', async () => {
+      await plantingYears.createYear('as: gardener', 'year: earliest');
+      await plots.createPlot('as: gardener', 'plot: north-bed');
+      await maps.createMap('as: gardener', 'map: front', 'year: earliest', 'plot: north-bed', 'x: 0', 'y: 0');
+      await plantingYears.createYear('as: gardener', 'year: earlier', 'previous: earliest');
+      await plots.updatePlot('as: gardener', 'plot: north-bed', 'lengthInInches: 120');
+
+      await plantingYears.createYear('as: gardener', 'year: later', 'previous: earliest', 'copy: front');
+
+      await maps.checkMap('as: gardener', 'map: front-later');
+    });
+
+    it('rejects copying a map of another year, and makes no year', async () => {
+      await plantingYears.createYear('as: gardener', 'year: earlier');
+      await plantingYears.createYear('as: gardener', 'year: other-season');
+      await maps.createMap('as: gardener', 'map: elsewhere', 'year: other-season');
+
+      await plantingYears.checkMapCopyIsRejected('as: gardener', 'previous: earlier', 'copy: elsewhere');
+    });
+  });
+
   describe('writes at the same time', () => {
     it('creates maps with plots at the same time', async () => {
       await maps.createMapsTogether('as: gardener', 'maps: 8', 'plotsEach: 2');

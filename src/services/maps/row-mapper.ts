@@ -5,6 +5,7 @@ import {
   MapPlotRow,
   MapRow,
   MapUpdateRequest,
+  NewPlacement,
   Placement,
   PlacementRequest,
   PlacementRow
@@ -24,6 +25,7 @@ const maps = {
     toParams: function(mapId: string, createRequest: MapCreateRequest): ColumnValue[] {
       return [
         mapId,
+        createRequest.plantingYear,
         createRequest.name,
         createRequest.description ?? null,
         createRequest.lengthInInches,
@@ -47,6 +49,7 @@ const maps = {
   fromRow: function(row: MapRow): GardenMap {
     return {
       mapId: row.map_id,
+      plantingYear: row.planting_year,
       name: row.name,
       description: row.description,
       lengthInInches: row.length_in_inches,
@@ -58,14 +61,30 @@ const maps = {
 const mapPlots = {
   insert: {
     /** Every placement's values, in the order buildInsert's rows take them. */
-    toParams: function(mapId: string, placements: PlacementRequest[]): ColumnValue[] {
+    toParams: function(mapId: string, plantingYear: number, placements: NewPlacement[]): ColumnValue[] {
       return placements.flatMap(placement => [
         placement.plotId,
         mapId,
+        plantingYear,
         placement.x,
         placement.y,
         mysqlUtils.booleanToDbInt(placement.rotated),
+        placement.lengthInInches,
+        placement.widthInInches,
       ]);
+    },
+  },
+
+  updatePosition: {
+    /** A kept placement's position, in the order updatePosition takes it: x, y, rotated, plot id, year. */
+    toParams: function(plantingYear: number, placement: PlacementRequest): ColumnValue[] {
+      return [
+        placement.x,
+        placement.y,
+        mysqlUtils.booleanToDbInt(placement.rotated),
+        placement.plotId,
+        plantingYear,
+      ];
     },
   },
 

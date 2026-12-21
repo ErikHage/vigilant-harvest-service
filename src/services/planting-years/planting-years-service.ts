@@ -2,6 +2,7 @@ import { NewPlantingYear, PlantingYear, PlantingYearRequest, PlantingYearUsage }
 
 import datasource from './planting-years-mysql-datasource';
 import plantingsDatasource from '../plantings/plantings-mysql-datasource';
+import mapsDatasource from '../maps/maps-mysql-datasource';
 import { ensureError, FeralError } from '../../errors';
 import { BadRequestError, ConflictError } from '../../errors/common';
 
@@ -23,12 +24,28 @@ async function checkCarryForward({ previousPlantingYear, carryForwardPlantingIds
   }
 }
 
+// the client chooses which of the previous year's maps to copy; an id that isn't one is its mistake
+async function checkMapCopy({ previousPlantingYear, copyMapIds, }: PlantingYearRequest): Promise<void> {
+  if (previousPlantingYear === undefined || copyMapIds.length === 0) {
+    return;
+  }
+
+  const copyable = new Set(await mapsDatasource.getMapIdsOfYear(previousPlantingYear, copyMapIds));
+  const notCopyable = copyMapIds.filter(id => !copyable.has(id));
+
+  if (notCopyable.length > 0) {
+    throw new BadRequestError(`Not maps of ${previousPlantingYear}, so can't be copied: ${notCopyable.join(', ')}`)
+      .withDebugParams({ previousPlantingYear, copyMapIds, });
+  }
+}
+
 async function insertPlantingYear(plantingYearRequest: PlantingYearRequest): Promise<PlantingYear> {
   // outside the try, which would turn the client's mistake into a 500
   await checkCarryForward(plantingYearRequest);
+  await checkMapCopy(plantingYearRequest);
 
   try {
-    const { carryForwardPlantingIds, } = plantingYearRequest;
+    const { carryForwardPlantingIds, copyMapIds, } = plantingYearRequest;
 
     const plantingYear: NewPlantingYear = {
       plantingYear: plantingYearRequest.plantingYear,
@@ -36,7 +53,7 @@ async function insertPlantingYear(plantingYearRequest: PlantingYearRequest): Pro
       targetPlantingDate: plantingYearRequest.targetPlantingDate,
     };
 
-    return await datasource.insertPlantingYear(plantingYear, carryForwardPlantingIds);
+    return await datasource.insertPlantingYear(plantingYear, carryForwardPlantingIds, copyMapIds);
   } catch (err) {
     throw new FeralError('Error inserting planting year', ensureError(err))
       .withDebugParams(plantingYearRequest);

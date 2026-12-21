@@ -3,16 +3,22 @@ import { optional, parseDslArgs, required } from '@feral-auth/ts-simple-dsl';
 import { actor, alias } from './params';
 import { aPlantingYear } from '../support/fixtures';
 import { NEW_YEAR_PROBLEMS, PlantingYearsDriver } from '../drivers/planting-years-driver';
+import { MapsDriver } from '../drivers/maps-driver';
 import { World } from './world';
 
 export interface PlantingYearsDsl {
   /**
-   * `as`, `year`, the alias; the real year is chosen from the test range. Optional `previous`, a year
-   * to carry from, and `carry`, the plantings carried forward from it, separated by commas.
+   * `as`, `year`, the alias; the real year is chosen from the test range, and is later than
+   * `previous` when there is one. Optional `previous`, a year to carry from; `carry`, the plantings
+   * carried forward from it; and `copy`, its maps copied into the new year. Both lists are
+   * separated by commas. Each copy is named `<map>-<year>`: `copy: front` into `year: later` is
+   * `front-later`, with the layout of the map it was copied from.
    */
   createYear(...args: string[]): Promise<void>,
   /** `as`, `previous`, `carry`: plantings that can't be carried forward from that year. */
   checkCarryForwardIsRejected(...args: string[]): Promise<void>,
+  /** `as`, `previous`, `copy`: maps that can't be copied from that year. */
+  checkMapCopyIsRejected(...args: string[]): Promise<void>,
   /** `as`, `year`. */
   checkYear(...args: string[]): Promise<void>,
   /** `as`, `year`. */
@@ -35,7 +41,7 @@ export interface PlantingYearsDsl {
   checkYearAsTheAppSendsItIsAccepted(...args: string[]): Promise<void>,
 }
 
-export function createPlantingYearsDsl(world: World, plantingYears: PlantingYearsDriver): PlantingYearsDsl {
+export function createPlantingYearsDsl(world: World, plantingYears: PlantingYearsDriver, maps: MapsDriver): PlantingYearsDsl {
   return {
     async createYear(...args: string[]): Promise<void> {
       const params = parseDslArgs(args, {
@@ -43,18 +49,42 @@ export function createPlantingYearsDsl(world: World, plantingYears: PlantingYear
         year: alias(),
         previous: optional(),
         carry: optional().multiple({ separator: ',', }),
+        copy: optional().multiple({ separator: ',', }),
       });
-      if (params.previous === undefined && params.carry.length > 0) {
-        throw new Error(`createYear: 'carry: ${params.carry.join(', ')}' needs a 'previous:' year to carry from`);
+      if (params.previous === undefined && (params.carry.length > 0 || params.copy.length > 0)) {
+        throw new Error("createYear: 'carry:' and 'copy:' need a 'previous:' year to bring them from");
       }
       const caller = await world.actorFor(params.as);
-      const previous = params.previous === undefined ? {} : {
-        previousPlantingYear: world.yearNamed(params.previous).plantingYear,
+      const previousYear = params.previous === undefined ? undefined : world.yearNamed(params.previous).plantingYear;
+      const previous = previousYear === undefined ? {} : {
+        previousPlantingYear: previousYear,
         carryForwardPlantingIds: params.carry.map(name => world.plantingNamed(name).plantingId),
+        copyMapIds: params.copy.map(name => world.mapNamed(name).mapId),
       };
-      const input = aPlantingYear(await world.unusedYear(caller), previous);
+      const input = aPlantingYear(await world.unusedYear(caller, { after: previousYear, }), previous);
+      const year = await plantingYears.createYear(caller, input);
 
-      world.nameYear(params.year, await plantingYears.createYear(caller, input));
+      world.nameYear(params.year, year);
+
+      const copies = await maps.copiesInYear(caller, year.plantingYear, params.copy.map(name => world.mapNamed(name)));
+
+      params.copy.forEach((name, i) => world.nameMap(`${name}-${params.year}`, copies[i]!, world.layoutOf(name)));
+    },
+
+    async checkMapCopyIsRejected(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, {
+        as: actor(),
+        previous: alias(),
+        copy: required().multiple({ separator: ',', }),
+      });
+      const caller = await world.actorFor(params.as);
+      const previousPlantingYear = world.yearNamed(params.previous).plantingYear;
+      const input = aPlantingYear(await world.unusedYear(caller, { after: previousPlantingYear, }), {
+        previousPlantingYear,
+        copyMapIds: params.copy.map(name => world.mapNamed(name).mapId),
+      });
+
+      await plantingYears.createCopyingMapsIsRejectedAsBadRequest(caller, input, params.copy.map(name => world.mapNamed(name).name));
     },
 
     async checkCarryForwardIsRejected(...args: string[]): Promise<void> {
@@ -64,8 +94,9 @@ export function createPlantingYearsDsl(world: World, plantingYears: PlantingYear
         carry: required().multiple({ separator: ',', }),
       });
       const caller = await world.actorFor(params.as);
-      const input = aPlantingYear(await world.unusedYear(caller), {
-        previousPlantingYear: world.yearNamed(params.previous).plantingYear,
+      const previousPlantingYear = world.yearNamed(params.previous).plantingYear;
+      const input = aPlantingYear(await world.unusedYear(caller, { after: previousPlantingYear, }), {
+        previousPlantingYear,
         carryForwardPlantingIds: params.carry.map(name => world.plantingNamed(name).plantingId),
       });
 

@@ -4,6 +4,7 @@ import {
   aCategory,
   aPlantingYear,
   aSubcategory,
+  TEST_YEAR_FIRST_MAX,
   TEST_YEAR_MAX,
   TEST_YEAR_MIN
 } from '../support/fixtures';
@@ -41,12 +42,17 @@ export const LOGGED_OUT = 'logged-out';
 
 export const RESERVED_ACTORS: readonly string[] = [ GARDENER, ANONYMOUS, FORGED, MALFORMED, LOGGED_OUT, ];
 
-/** A plot on a map, as a spec names it. */
+/**
+ * A plot on a map, as a spec names it, with the size it was placed at. A placement keeps that size
+ * when the plot is resized later, unless its map is in the latest year.
+ */
 export interface PlannedPlacement {
   plot: string, // the plot's alias
   x: number,
   y: number,
   rotated: boolean,
+  lengthInInches: number,
+  widthInInches: number,
 }
 
 export interface World {
@@ -77,10 +83,15 @@ export interface World {
   plotNamed(alias: string): CreatedPlot,
 
   /**
-   * A map, and the layout the spec last gave it: each plot by its alias, so a later read is
-   * compared with the plot as it is then, after any resize.
+   * A map, and the layout the spec last gave it: each plot by its alias, with the size it was
+   * placed at, so a later read is compared with the plot's name and type as they are then.
    */
   nameMap(alias: string, map: CreatedMap, layout: PlannedPlacement[]): void,
+  /**
+   * After a plot is resized: its placement on a map in the latest year the spec has made takes the
+   * new size, as the service does. Placements in earlier years keep theirs.
+   */
+  resizePlacementsOf(plotAlias: string): void,
   mapNamed(alias: string): CreatedMap,
   layoutOf(alias: string): PlannedPlacement[],
   /** The aliases of the maps that createMapsTogether made, in order. */
@@ -89,8 +100,11 @@ export interface World {
 
   nameYear(alias: string, year: CreatedPlantingYear): void,
   yearNamed(alias: string): CreatedPlantingYear,
-  /** A year in the test range that nothing holds, not even leftovers. */
-  unusedYear(caller: Actor): Promise<number>,
+  /**
+   * A year in the test range that nothing holds, not even leftovers. With `after`, one later than
+   * it; without, one from the lower part of the range, so a later one can still be found.
+   */
+  unusedYear(caller: Actor, options?: { after?: number }): Promise<number>,
   /** The named year, or when a spec names none, one made for it. */
   yearFor(caller: Actor, alias: string | undefined): Promise<CreatedPlantingYear>,
 
@@ -148,17 +162,30 @@ export function createWorld(testContext: TestContext = createTestContext()): Wor
     return value;
   }
 
-  async function unusedYear(caller: Actor): Promise<number> {
+  async function unusedYear(caller: Actor, { after, }: { after?: number } = {}): Promise<number> {
     const taken = await testContext.drivers.plantingYears.listYears(caller);
+    const [ min, max, ] = after === undefined ? [ TEST_YEAR_MIN, TEST_YEAR_FIRST_MAX, ] : [ after + 1, TEST_YEAR_MAX, ];
     const free: number[] = [];
 
-    for (let year = TEST_YEAR_MIN; year <= TEST_YEAR_MAX; year++) {
+    for (let year = min; year <= max; year++) {
       if (!taken.includes(year)) {
         free.push(year);
       }
     }
 
+    if (free.length === 0) {
+      throw new Error(`no free planting year from ${min} to ${max} -- look for leftover test years`);
+    }
+
     return free[Math.floor(Math.random() * free.length)]!;
+  }
+
+  /** The latest year the spec has made, which is the latest year there is: the test years are last. */
+  function latestYear(): number | undefined {
+    const years = [ ...yearsByAlias.values(), ...(defaultYear === undefined ? [] : [ defaultYear, ]), ]
+      .map(year => year.plantingYear);
+
+    return years.length === 0 ? undefined : Math.max(...years);
   }
 
   return {
@@ -224,6 +251,23 @@ export function createWorld(testContext: TestContext = createTestContext()): Wor
 
     nameMap: (alias, map, layout) => {
       mapsByAlias.set(alias, { map, layout, });
+    },
+    resizePlacementsOf: plotAlias => {
+      const plot = lookup(plotsByAlias, plotAlias, 'plot', `create one first with createPlot('plot: ${plotAlias}', ...)`);
+      const latest = latestYear();
+
+      for (const [ alias, { map, layout, }, ] of mapsByAlias) {
+        if (map.plantingYear === latest && layout.some(placement => placement.plot === plotAlias)) {
+          mapsByAlias.set(alias, {
+            map,
+            layout: layout.map(placement => placement.plot !== plotAlias ? placement : {
+              ...placement,
+              lengthInInches: plot.lengthInInches,
+              widthInInches: plot.widthInInches,
+            }),
+          });
+        }
+      }
     },
     mapNamed: alias => lookup(mapsByAlias, alias, 'map', `create one first with createMap('map: ${alias}', ...)`).map,
     layoutOf: alias => lookup(mapsByAlias, alias, 'map', `create one first with createMap('map: ${alias}', ...)`).layout,

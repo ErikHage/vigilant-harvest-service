@@ -16,7 +16,8 @@ async function createMap(request: Request, response: Response): Promise<void> {
 }
 
 async function listMaps(request: Request, response: Response): Promise<void> {
-  const maps = await mapsService.listMaps();
+  const plantingYear = mapSerializers.maps.yearFromQuery(request);
+  const maps = await mapsService.listMaps(plantingYear);
 
   response
     .status(httpStatus.OK)
@@ -24,7 +25,8 @@ async function listMaps(request: Request, response: Response): Promise<void> {
 }
 
 async function listPlacements(request: Request, response: Response): Promise<void> {
-  const placements = await mapsService.listPlacements();
+  const plantingYear = mapSerializers.maps.yearFromQuery(request);
+  const placements = await mapsService.listPlacements(plantingYear);
 
   response
     .status(httpStatus.OK)

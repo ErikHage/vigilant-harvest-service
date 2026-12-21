@@ -36,6 +36,7 @@ export interface CreatedPlot {
 
 export interface CreatedMap {
   mapId: string,
+  plantingYear: number,
   name: string,
   description: string | null,
   lengthInInches: number,

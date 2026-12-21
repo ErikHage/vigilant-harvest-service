@@ -3,7 +3,7 @@ import { afterEach, describe, it } from 'vitest';
 import { createAcceptanceDsl } from '../dsl/acceptance-dsl';
 
 describe('planting years', () => {
-  const { plantingYears, plants, plots, plantings, harvests, journal, activityLog, cleanup, } = createAcceptanceDsl();
+  const { plantingYears, plants, plots, maps, plantings, harvests, journal, activityLog, cleanup, } = createAcceptanceDsl();
 
   afterEach(cleanup);
 
@@ -25,6 +25,9 @@ describe('planting years', () => {
     'a last frost date with a time',
     'a target date that does not exist',
     'a last frost date out of range',
+    'a previous year but no map copy list',
+    'a map copy list without a previous year',
+    'a map copied twice',
   ])('rejects a year with %s', async problem => {
     await plantingYears.checkInvalidYearIsRejected('as: gardener', `problem: ${problem}`);
   });
@@ -171,6 +174,13 @@ describe('planting years', () => {
   it('rejects deleting a year with an activity log entry', async () => {
     await plantingYears.createYear('as: gardener', 'year: this-season');
     await activityLog.createEntry('as: gardener', 'entry: watered', 'year: this-season');
+
+    await plantingYears.checkDeleteIsRejectedWhileInUse('as: gardener', 'year: this-season');
+  });
+
+  it('rejects deleting a year with a map', async () => {
+    await plantingYears.createYear('as: gardener', 'year: this-season');
+    await maps.createMap('as: gardener', 'map: garden', 'year: this-season');
 
     await plantingYears.checkDeleteIsRejectedWhileInUse('as: gardener', 'year: this-season');
   });

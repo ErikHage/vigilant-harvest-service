@@ -73,6 +73,7 @@ export function createPlotsDsl(world: World, plots: PlotsDriver): PlotsDsl {
         params.plot,
         await plots.updateChangesLength(caller, world.plotNamed(params.plot), params.lengthInInches)
       );
+      world.resizePlacementsOf(params.plot);
     },
 
     async checkResizeIsRejectedWhileOnMap(...args: string[]): Promise<void> {

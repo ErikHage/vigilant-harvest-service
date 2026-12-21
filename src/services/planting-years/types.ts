@@ -3,6 +3,7 @@ import { RowDataPacket } from 'mysql2';
 export interface PlantingYearRequest {
   previousPlantingYear?: number, // int; none carries nothing forward
   carryForwardPlantingIds: string[], // planted plantings of previousPlantingYear; empty without one
+  copyMapIds: string[], // maps of previousPlantingYear, copied into the new year; empty without one
   plantingYear: number, // int
   lastFrostDate: string, // YYYY-MM-DD
   targetPlantingDate: string, // YYYY-MM-DD
@@ -61,6 +62,7 @@ export interface PlantingYearUsage {
   harvests: number,
   journalEntries: number,
   activityLogEntries: number,
+  maps: number,
 }
 
 export interface PlantingYearUsageRow extends RowDataPacket {
@@ -69,4 +71,5 @@ export interface PlantingYearUsageRow extends RowDataPacket {
   harvests: number,
   journal_entries: number,
   activity_log_entries: number,
+  maps: number,
 }

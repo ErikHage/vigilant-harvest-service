@@ -26,6 +26,7 @@ import {
   requiredList,
   requiredObject,
   requiredString,
+  requiredYear,
   routeParam,
   TEXT_BYTES
 } from '../validation';
@@ -83,6 +84,7 @@ const maps = {
     const body = bodyOf(req);
 
     return {
+      plantingYear: requiredYear(body.plantingYear, 'plantingYear'),
       name: requiredString(body.name, 'name', NAME),
       description: optionalString(body.description, 'description', TEXT),
       lengthInInches: requiredInteger(body.lengthInInches, 'lengthInInches', MAP_INCHES),
@@ -91,9 +93,16 @@ const maps = {
     };
   },
 
-  /** A field left out keeps what is stored. A description sent as null, or '', is cleared. */
+  /**
+   * A field left out keeps what is stored. A description sent as null, or '', is cleared. The
+   * year is fixed when the map is made, so a PATCH that sends one is refused rather than ignored.
+   */
   fromUpdateRequest: function(req: Request): MapUpdateRequest {
     const body = bodyOf(req);
+
+    if (body.plantingYear !== undefined) {
+      throw new BadRequestError('plantingYear can\'t be changed: a map stays in the year it was made in');
+    }
 
     return {
       mapId: routeParam(req, 'mapId'),
@@ -105,9 +114,15 @@ const maps = {
     };
   },
 
+  /** The year whose maps a list, or a list of placements, is for: `?plantingYear=`, required. */
+  yearFromQuery: function(req: Request): number {
+    return requiredYear(req.query.plantingYear, 'plantingYear');
+  },
+
   toResponse: function(map: GardenMap): MapResponse {
     return {
       mapId: map.mapId,
+      plantingYear: map.plantingYear,
       name: map.name,
       description: map.description,
       lengthInInches: map.lengthInInches,

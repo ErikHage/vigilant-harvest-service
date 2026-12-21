@@ -4,6 +4,7 @@ import { actor, alias, outcome } from './params';
 import { aMap, aPlot, fixtureName, NewMap } from '../support/fixtures';
 import { MAP_PROBLEMS, MapsDriver } from '../drivers/maps-driver';
 import { PlotsDriver } from '../drivers/plots-driver';
+import { Actor } from '../support/actors';
 import { Placement } from '../support/resources';
 import { PlannedPlacement, World } from './world';
 
@@ -37,12 +38,23 @@ function placements() {
 }
 
 export interface MapsDsl {
-  /** `as`, `map`, the alias, optional `lengthInInches` (200) and `widthInInches` (100), then any plots. */
+  /**
+   * `as`, `map`, the alias, optional `year` (the spec's default year), optional `nameOf`, a map
+   * whose name it takes, optional `lengthInInches` (200) and `widthInInches` (100), then any plots.
+   */
   createMap(...args: string[]): Promise<void>,
   /** `as`, `map`. Asserts a read matches the map and the layout it was last given. */
   checkMap(...args: string[]): Promise<void>,
-  /** `as`, `map`. Asserts the list has the map, without its plots. */
+  /** `as`, `map`. Asserts the list of the map's year has the map, without its plots. */
   checkListed(...args: string[]): Promise<void>,
+  /** `as`, `map`, `year`, another year. Asserts that year's list leaves the map out. */
+  checkNotListed(...args: string[]): Promise<void>,
+  /** `as`, `year`. Asserts the year has no maps. */
+  checkNoMaps(...args: string[]): Promise<void>,
+  /** `as`. Asserts a list of maps, and of placements, needs a year. */
+  checkListWithoutYearIsRejected(...args: string[]): Promise<void>,
+  /** `as`, `map`. Asserts a PATCH can't move the map to another year. */
+  checkYearChangeIsRejected(...args: string[]): Promise<void>,
   /** `as`. Asserts a read and an update of an id nothing holds are 404s. */
   checkUnknownMapIsNotFound(...args: string[]): Promise<void>,
   /** `as`, `map`, then the plots that replace every plot on it. */
@@ -73,9 +85,12 @@ export interface MapsDsl {
   checkInvalidMapIsRejected(...args: string[]): Promise<void>,
   /** `as`, `map`, `plot`. Asserts the plot is not on the map. */
   checkNotOnMap(...args: string[]): Promise<void>,
-  /** `as`, then each plot and the map it is on. Asserts the list of placements says so. */
+  /**
+   * `as`, then each plot and the map it is on. Asserts the list of placements of the maps' year
+   * says so. Every map named must be in the same year.
+   */
   checkPlacements(...args: string[]): Promise<void>,
-  /** `as`, `plot`. Asserts the list of placements leaves the plot out. */
+  /** `as`, `plot`, optional `year` (the spec's default year). Asserts that year's list of placements leaves the plot out. */
   checkNotPlaced(...args: string[]): Promise<void>,
   /** `as`, `map`. Asserts it is gone. */
   deleteMap(...args: string[]): Promise<void>,
@@ -98,30 +113,50 @@ const PLOT_SPACING = 100;
 const MOVED_Y = 52;
 
 export function createMapsDsl(world: World, maps: MapsDriver, plotsDriver: PlotsDriver): MapsDsl {
-  const toPlanned = (sent: Array<{ plot: string, x: number, y: number, rotated: boolean }>): PlannedPlacement[] =>
-    sent.map(({ plot, x, y, rotated, }) => ({ plot, x, y, rotated, }));
+  /**
+   * The placements a step sends, each with the size it is placed at: a plot already on the map
+   * keeps the size it had there, as the service keeps it, and a plot new to the map takes its size
+   * now.
+   */
+  const toPlanned = (sent: Array<{ plot: string, x: number, y: number, rotated: boolean }>, current: PlannedPlacement[] = []): PlannedPlacement[] =>
+    sent.map(({ plot, x, y, rotated, }) => {
+      const before = current.find(placement => placement.plot === plot);
+      const { lengthInInches, widthInInches, } = before ?? world.plotNamed(plot);
 
-  // each plot as it is now, so a resize since the layout was given is what a read is compared with
+      return { plot, x, y, rotated, lengthInInches, widthInInches, };
+    });
+
+  // each plot by its name and type now, at the size it was placed at
   const resolve = (layout: PlannedPlacement[]): Placement[] =>
-    layout.map(planned => ({ ...planned, plot: world.plotNamed(planned.plot), }));
+    layout.map(({ plot, x, y, rotated, lengthInInches, widthInInches, }) => ({
+      x,
+      y,
+      rotated,
+      plot: { ...world.plotNamed(plot), lengthInInches, widthInInches, },
+    }));
+
+  const defaultYear = async (caller: Actor): Promise<number> => (await world.yearFor(caller, undefined)).plantingYear;
 
   return {
     async createMap(...args: string[]): Promise<void> {
       const params = parseDslArgs(args, {
         as: actor(),
         map: alias(),
+        year: optional(),
+        nameOf: optional(),
         lengthInInches: optional().asInteger(),
         widthInInches: optional().asInteger(),
         plots: plots(),
       });
+      const caller = await world.actorFor(params.as);
       const layout = toPlanned(params.plots);
-      const input = aMap({
-        name: fixtureName(params.map),
+      const input = aMap((await world.yearFor(caller, params.year)).plantingYear, {
+        name: params.nameOf === undefined ? fixtureName(params.map) : world.mapNamed(params.nameOf).name,
         ...(params.lengthInInches === undefined ? {} : { lengthInInches: params.lengthInInches, }),
         ...(params.widthInInches === undefined ? {} : { widthInInches: params.widthInInches, }),
       });
 
-      world.nameMap(params.map, await maps.createMap(await world.actorFor(params.as), input, resolve(layout)), layout);
+      world.nameMap(params.map, await maps.createMap(caller, input, resolve(layout)), layout);
     },
 
     async checkMap(...args: string[]): Promise<void> {
@@ -136,6 +171,34 @@ export function createMapsDsl(world: World, maps: MapsDriver, plotsDriver: Plots
       await maps.listIncludesMapWithoutPlots(await world.actorFor(params.as), world.mapNamed(params.map));
     },
 
+    async checkNotListed(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { as: actor(), map: alias(), year: alias(), });
+
+      await maps.listOfYearExcludesMap(
+        await world.actorFor(params.as),
+        world.yearNamed(params.year).plantingYear,
+        world.mapNamed(params.map)
+      );
+    },
+
+    async checkNoMaps(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { as: actor(), year: alias(), });
+
+      await maps.listOfYearIsEmpty(await world.actorFor(params.as), world.yearNamed(params.year).plantingYear);
+    },
+
+    async checkListWithoutYearIsRejected(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { as: actor(), });
+
+      await maps.listWithoutYearIsRejectedAsBadRequest(await world.actorFor(params.as));
+    },
+
+    async checkYearChangeIsRejected(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { as: actor(), map: alias(), });
+
+      await maps.updateOfYearIsRejectedAsBadRequest(await world.actorFor(params.as), world.mapNamed(params.map));
+    },
+
     async checkUnknownMapIsNotFound(...args: string[]): Promise<void> {
       const params = parseDslArgs(args, { as: actor(), });
 
@@ -145,7 +208,7 @@ export function createMapsDsl(world: World, maps: MapsDriver, plotsDriver: Plots
     async placePlots(...args: string[]): Promise<void> {
       const params = parseDslArgs(args, { as: actor(), map: alias(), plots: plots().atLeastOne(), });
       const map = world.mapNamed(params.map);
-      const layout = toPlanned(params.plots);
+      const layout = toPlanned(params.plots, world.layoutOf(params.map));
 
       await maps.updateReplacesLayout(await world.actorFor(params.as), map, resolve(layout));
       world.nameMap(params.map, map, layout);
@@ -199,7 +262,7 @@ export function createMapsDsl(world: World, maps: MapsDriver, plotsDriver: Plots
       await maps.updateWithOverlapIsRejectedAsBadRequest(
         await world.actorFor(params.as),
         world.mapNamed(params.map),
-        resolve(toPlanned(params.plots)),
+        resolve(toPlanned(params.plots, world.layoutOf(params.map))),
         [ world.plotNamed(a!), world.plotNamed(b!), ],
         resolve(world.layoutOf(params.map))
       );
@@ -211,7 +274,7 @@ export function createMapsDsl(world: World, maps: MapsDriver, plotsDriver: Plots
       await maps.updateWithPlotPastEdgeIsRejectedAsBadRequest(
         await world.actorFor(params.as),
         world.mapNamed(params.map),
-        resolve(toPlanned(params.plots)),
+        resolve(toPlanned(params.plots, world.layoutOf(params.map))),
         world.plotNamed(params.outside),
         resolve(world.layoutOf(params.map))
       );
@@ -230,12 +293,9 @@ export function createMapsDsl(world: World, maps: MapsDriver, plotsDriver: Plots
 
     async checkNewMapWithPlotOnAnotherMapIsRejected(...args: string[]): Promise<void> {
       const params = parseDslArgs(args, { as: actor(), plot: alias(), });
+      const caller = await world.actorFor(params.as);
 
-      await maps.createWithPlotOnAnotherMapIsRejectedAsConflict(
-        await world.actorFor(params.as),
-        aMap(),
-        world.plotNamed(params.plot)
-      );
+      await maps.createWithPlotOnAnotherMapIsRejectedAsConflict(caller, aMap(await defaultYear(caller)), world.plotNamed(params.plot));
     },
 
     async checkUnknownPlotIsRejected(...args: string[]): Promise<void> {
@@ -285,8 +345,9 @@ export function createMapsDsl(world: World, maps: MapsDriver, plotsDriver: Plots
 
     async checkInvalidMapIsRejected(...args: string[]): Promise<void> {
       const params = parseDslArgs(args, { as: actor(), problem: required().allowedValues(...MAP_PROBLEMS), });
+      const caller = await world.actorFor(params.as);
 
-      await maps.saveOfInvalidMapIsRejectedAsBadRequest(await world.actorFor(params.as), aMap(), params.problem);
+      await maps.saveOfInvalidMapIsRejectedAsBadRequest(caller, aMap(await defaultYear(caller)), params.problem);
     },
 
     async checkNotOnMap(...args: string[]): Promise<void> {
@@ -297,17 +358,21 @@ export function createMapsDsl(world: World, maps: MapsDriver, plotsDriver: Plots
 
     async checkPlacements(...args: string[]): Promise<void> {
       const params = parseDslArgs(args, { as: actor(), placements: placements().atLeastOne(), });
+      const expected = params.placements.map(({ plot, map, }) => ({ plot: world.plotNamed(plot), map: world.mapNamed(map), }));
+      const years = new Set(expected.map(({ map, }) => map.plantingYear));
 
-      await maps.placementsListIncludes(
-        await world.actorFor(params.as),
-        params.placements.map(({ plot, map, }) => ({ plot: world.plotNamed(plot), map: world.mapNamed(map), }))
-      );
+      if (years.size !== 1) {
+        throw new Error(`checkPlacements reads one year's list, so name maps of one year -- got ${[ ...years, ].join(', ')}`);
+      }
+
+      await maps.placementsListIncludes(await world.actorFor(params.as), [ ...years, ][0]!, expected);
     },
 
     async checkNotPlaced(...args: string[]): Promise<void> {
-      const params = parseDslArgs(args, { as: actor(), plot: alias(), });
+      const params = parseDslArgs(args, { as: actor(), plot: alias(), year: optional(), });
+      const caller = await world.actorFor(params.as);
 
-      await maps.placementsListExcludesPlot(await world.actorFor(params.as), world.plotNamed(params.plot));
+      await maps.placementsListExcludesPlot(caller, (await world.yearFor(caller, params.year)).plantingYear, world.plotNamed(params.plot));
     },
 
     async deleteMap(...args: string[]): Promise<void> {
@@ -324,6 +389,7 @@ export function createMapsDsl(world: World, maps: MapsDriver, plotsDriver: Plots
       }
 
       const caller = await world.actorFor(params.as);
+      const plantingYear = await defaultYear(caller);
       const batch: Array<{ mapAlias: string, input: NewMap, layout: PlannedPlacement[] }> = [];
 
       for (let i = 1; i <= params.maps; i++) {
@@ -332,12 +398,21 @@ export function createMapsDsl(world: World, maps: MapsDriver, plotsDriver: Plots
         for (let j = 0; j < params.plotsEach; j++) {
           const plot = `together-${i}-${j + 1}`;
 
-          world.namePlot(plot, await plotsDriver.createPlot(caller, aPlot({ friendlyName: fixtureName(plot), })));
-          layout.push({ plot, x: PLOT_SPACING * j, y: 0, rotated: false, });
+          const created = await plotsDriver.createPlot(caller, aPlot({ friendlyName: fixtureName(plot), }));
+
+          world.namePlot(plot, created);
+          layout.push({
+            plot, x: PLOT_SPACING * j, y: 0, rotated: false,
+            lengthInInches: created.lengthInInches, widthInInches: created.widthInInches,
+          });
         }
 
         const mapAlias = `together-${i}`;
-        const input = aMap({ name: fixtureName(mapAlias), lengthInInches: PLOT_SPACING * (params.plotsEach + 1), widthInInches: 100, });
+        const input = aMap(plantingYear, {
+          name: fixtureName(mapAlias),
+          lengthInInches: PLOT_SPACING * (params.plotsEach + 1),
+          widthInInches: 100,
+        });
 
         batch.push({ mapAlias, input, layout, });
       }
@@ -358,10 +433,15 @@ export function createMapsDsl(world: World, maps: MapsDriver, plotsDriver: Plots
         const current = world.layoutOf(mapAlias);
         const added = `${mapAlias}-added`;
 
-        world.namePlot(added, await plotsDriver.createPlot(caller, aPlot({ friendlyName: fixtureName(added), })));
+        const created = await plotsDriver.createPlot(caller, aPlot({ friendlyName: fixtureName(added), }));
+
+        world.namePlot(added, created);
         layouts.set(mapAlias, [
           ...current.map(placement => ({ ...placement, y: MOVED_Y, })),
-          { plot: added, x: PLOT_SPACING * current.length, y: 0, rotated: false, },
+          {
+            plot: added, x: PLOT_SPACING * current.length, y: 0, rotated: false,
+            lengthInInches: created.lengthInInches, widthInInches: created.widthInInches,
+          },
         ]);
       }
 

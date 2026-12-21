@@ -16,6 +16,8 @@ import { status } from '../support/status-codes';
 
 /** Ways a map request can be wrong before any plot is looked up. Each is a test of its own. */
 export const MAP_PROBLEMS = [
+  'no planting year',
+  'a planting year that does not exist',
   'no name',
   'a length of 0',
   'a width that is not a whole number',
@@ -30,7 +32,15 @@ export type MapProblem = (typeof MAP_PROBLEMS)[number];
 // a request is checked before any plot is looked up, so these plot ids need not exist
 const somePlot = { plotId: 'no-such-plot', x: 0, y: 0, };
 
+/** A year below the test range, which no test makes; real years are far below it too. */
+const NO_SUCH_YEAR = 8999;
+
 const invalidMaps: Record<MapProblem, { body: (good: NewMap) => object, reason: string }> = {
+  'no planting year': { body: good => withoutField(good, 'plantingYear'), reason: 'plantingYear is required', },
+  'a planting year that does not exist': {
+    body: good => ({ ...good, plantingYear: NO_SUCH_YEAR, }),
+    reason: `No planting year ${NO_SUCH_YEAR}`,
+  },
   'no name': { body: good => withoutField(good, 'name'), reason: 'name is required', },
   'a length of 0': { body: good => ({ ...good, lengthInInches: 0, }), reason: 'lengthInInches must be at least 1', },
   'a width that is not a whole number': {
@@ -64,8 +74,22 @@ export interface MapsDriver {
   /** Sends every PATCH at once. Each must answer 200 with its new plots, and a re-read of each must show them. */
   updatesAtOnceReplaceLayouts(caller: Actor, updates: Array<{ map: CreatedMap, layout: Placement[] }>): Promise<void>,
   getIsNotFoundFor(caller: Actor): Promise<void>,
-  /** The list has the map's own fields, and no plots. */
+  /** The list of the map's year has the map's own fields, and no plots. */
   listIncludesMapWithoutPlots(caller: Actor, map: CreatedMap): Promise<void>,
+  /** The list of another year leaves the map out. */
+  listOfYearExcludesMap(caller: Actor, plantingYear: number, map: CreatedMap): Promise<void>,
+  /** The year has no maps. */
+  listOfYearIsEmpty(caller: Actor, plantingYear: number): Promise<void>,
+  /**
+   * The copies a new year was given: one for each of `sources`, found by name in the year, with a
+   * new id and the source's description and size. Each is filed for teardown, and so is anything
+   * else the year holds, before anything is asserted.
+   */
+  copiesInYear(caller: Actor, plantingYear: number, sources: CreatedMap[]): Promise<CreatedMap[]>,
+  /** A list of maps, and a list of placements, without `?plantingYear=`. */
+  listWithoutYearIsRejectedAsBadRequest(caller: Actor): Promise<void>,
+  /** A PATCH that sends a year; the map stays in its own. */
+  updateOfYearIsRejectedAsBadRequest(caller: Actor, map: CreatedMap): Promise<void>,
   /** A PATCH with these plots, which replace every plot on the map. */
   updateReplacesLayout(caller: Actor, map: CreatedMap, layout: Placement[]): Promise<void>,
   updateChangesSize(caller: Actor, map: CreatedMap, lengthInInches: number, widthInInches: number): Promise<CreatedMap>,
@@ -92,11 +116,11 @@ export interface MapsDriver {
   saveOfInvalidMapIsRejectedAsBadRequest(caller: Actor, good: NewMap, problem: MapProblem): Promise<void>,
   getExcludesPlot(caller: Actor, map: CreatedMap, plot: CreatedPlot): Promise<void>,
   /**
-   * The list of placements has each plot with its map, and once only. Only these plots are
+   * The year's list of placements has each plot with its map, and once only. Only these plots are
    * checked, since the data is live. Their entries come in the list's order.
    */
-  placementsListIncludes(caller: Actor, expected: Array<{ plot: CreatedPlot, map: CreatedMap }>): Promise<void>,
-  placementsListExcludesPlot(caller: Actor, plot: CreatedPlot): Promise<void>,
+  placementsListIncludes(caller: Actor, plantingYear: number, expected: Array<{ plot: CreatedPlot, map: CreatedMap }>): Promise<void>,
+  placementsListExcludesPlot(caller: Actor, plantingYear: number, plot: CreatedPlot): Promise<void>,
   deleteRemovesMap(caller: Actor, map: CreatedMap): Promise<void>,
 }
 
@@ -105,6 +129,7 @@ export function createMapsDriver(client: HttpClient, registry: ResourceRegistry)
 
   const fieldsOf = (map: CreatedMap): Record<string, unknown> => ({
     mapId: map.mapId,
+    plantingYear: map.plantingYear,
     name: map.name,
     description: map.description,
     lengthInInches: map.lengthInInches,
@@ -253,8 +278,8 @@ export function createMapsDriver(client: HttpClient, registry: ResourceRegistry)
     },
 
     async listIncludesMapWithoutPlots(caller: Actor, map: CreatedMap): Promise<void> {
-      const what = `finding map "${map.name}" in the list`;
-      const response = await as(caller).get('/maps');
+      const what = `finding map "${map.name}" in the list of ${map.plantingYear}`;
+      const response = await as(caller).get(`/maps?plantingYear=${map.plantingYear}`);
 
       expectStatus(response, status.OK, what);
 
@@ -263,6 +288,71 @@ export function createMapsDriver(client: HttpClient, registry: ResourceRegistry)
       expectThat(entry !== undefined, 'the map listed', response, what);
       expectEntriesToMatch([ entry!, ], [ fieldsOf(map), ], response, what);
       expectThat(!Object.prototype.hasOwnProperty.call(entry, 'plots'), 'a list entry with no plots', response, what);
+    },
+
+    async listOfYearExcludesMap(caller: Actor, plantingYear: number, map: CreatedMap): Promise<void> {
+      const what = `listing the maps of ${plantingYear} without map "${map.name}" of ${map.plantingYear}`;
+      const response = await as(caller).get(`/maps?plantingYear=${plantingYear}`);
+
+      expectStatus(response, status.OK, what);
+      expectThat(
+        !expectListEntries(response, what).some(entry => entry.mapId === map.mapId),
+        'the map not listed', response, what
+      );
+    },
+
+    async listOfYearIsEmpty(caller: Actor, plantingYear: number): Promise<void> {
+      const what = `listing the maps of ${plantingYear}, which has none`;
+      const response = await as(caller).get(`/maps?plantingYear=${plantingYear}`);
+
+      expectStatus(response, status.OK, what);
+      expectThat(expectListEntries(response, what).length === 0, 'no maps', response, what);
+    },
+
+    async copiesInYear(caller: Actor, plantingYear: number, sources: CreatedMap[]): Promise<CreatedMap[]> {
+      const what = `finding the copies in ${plantingYear} of ${sources.map(map => `"${map.name}"`).join(', ')}`;
+      const response = await as(caller).get(`/maps?plantingYear=${plantingYear}`);
+
+      expectStatus(response, status.OK, what);
+
+      const listed = expectListEntries(response, what);
+
+      for (const entry of listed) {
+        registry.register({ kind: 'map', path: `/maps/${String(entry.mapId)}`, label: String(entry.name), });
+      }
+
+      expectThat(listed.length === sources.length, `${sources.length} map(s) in the year`, response, what);
+
+      return sources.map(source => {
+        const entry = listed.find(each => each.name === source.name);
+
+        expectThat(entry !== undefined, `a copy of "${source.name}"`, response, what);
+        expectThat(entry!.mapId !== source.mapId, `a new id for the copy of "${source.name}"`, response, what);
+
+        const copy: CreatedMap = { ...source, mapId: entry!.mapId as string, plantingYear, };
+
+        expectEntriesToMatch([ entry!, ], [ fieldsOf(copy), ], response, what);
+        return copy;
+      });
+    },
+
+    async listWithoutYearIsRejectedAsBadRequest(caller: Actor): Promise<void> {
+      for (const path of [ '/maps', '/maps/placements', ]) {
+        expectRejection(await as(caller).get(path), status.BAD_REQUEST, 'plantingYear is required', `listing ${path} with no year`);
+      }
+    },
+
+    async updateOfYearIsRejectedAsBadRequest(caller: Actor, map: CreatedMap): Promise<void> {
+      const what = `moving map "${map.name}" from ${map.plantingYear} to ${map.plantingYear + 1}`;
+      const response = await as(caller).patch(`/maps/${map.mapId}`, { plantingYear: map.plantingYear + 1, });
+
+      expectRejection(response, status.BAD_REQUEST, 'plantingYear can', what);
+      expectRejection(response, status.BAD_REQUEST, 'be changed', what);
+
+      const reread = await as(caller).get(`/maps/${map.mapId}`);
+
+      expectStatus(reread, status.OK, `${what}: re-reading the map`);
+      expectBodyToContain(reread, fieldsOf(map), `${what}: re-reading the map`);
     },
 
     async updateReplacesLayout(caller: Actor, map: CreatedMap, layout: Placement[]): Promise<void> {
@@ -336,7 +426,7 @@ export function createMapsDriver(client: HttpClient, registry: ResourceRegistry)
       expectRejection(response, status.CONFLICT, 'Already on another map', what);
       expectRejection(response, status.CONFLICT, plot.friendlyName, what);
 
-      const list = await as(caller).get('/maps');
+      const list = await as(caller).get(`/maps?plantingYear=${input.plantingYear}`);
 
       expectStatus(list, status.OK, `${what}: listing the maps`);
       expectThat(
@@ -381,8 +471,13 @@ export function createMapsDriver(client: HttpClient, registry: ResourceRegistry)
     },
 
     async createOfTakenNameIsRejectedAsBadRequest(caller: Actor, map: CreatedMap): Promise<void> {
-      const what = `creating a second map named "${map.name}"`;
-      const response = await as(caller).post('/maps', { name: map.name, lengthInInches: 10, widthInInches: 10, });
+      const what = `creating a second map named "${map.name}" in ${map.plantingYear}`;
+      const response = await as(caller).post('/maps', {
+        plantingYear: map.plantingYear,
+        name: map.name,
+        lengthInInches: 10,
+        widthInInches: 10,
+      });
 
       registerIfCreated(response, map.name);
       expectRejection(response, status.BAD_REQUEST, 'Map name already in use', what);
@@ -408,9 +503,12 @@ export function createMapsDriver(client: HttpClient, registry: ResourceRegistry)
       );
     },
 
-    async placementsListIncludes(caller: Actor, expected: Array<{ plot: CreatedPlot, map: CreatedMap }>): Promise<void> {
-      const what = `listing the placements of ${expected.map(({ plot, map, }) => `"${plot.friendlyName}" on "${map.name}"`).join(', ')}`;
-      const response = await as(caller).get('/maps/placements');
+    async placementsListIncludes(
+      caller: Actor, plantingYear: number, expected: Array<{ plot: CreatedPlot, map: CreatedMap }>
+    ): Promise<void> {
+      const what = `listing the placements in ${plantingYear} of ${
+        expected.map(({ plot, map, }) => `"${plot.friendlyName}" on "${map.name}"`).join(', ')}`;
+      const response = await as(caller).get(`/maps/placements?plantingYear=${plantingYear}`);
 
       expectStatus(response, status.OK, what);
 
@@ -425,9 +523,9 @@ export function createMapsDriver(client: HttpClient, registry: ResourceRegistry)
       );
     },
 
-    async placementsListExcludesPlot(caller: Actor, plot: CreatedPlot): Promise<void> {
-      const what = `listing the placements without "${plot.friendlyName}"`;
-      const response = await as(caller).get('/maps/placements');
+    async placementsListExcludesPlot(caller: Actor, plantingYear: number, plot: CreatedPlot): Promise<void> {
+      const what = `listing the placements in ${plantingYear} without "${plot.friendlyName}"`;
+      const response = await as(caller).get(`/maps/placements?plantingYear=${plantingYear}`);
 
       expectStatus(response, status.OK, what);
       expectThat(

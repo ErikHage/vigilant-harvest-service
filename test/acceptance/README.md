@@ -68,12 +68,21 @@ support/http-client.ts the only place fetch() is called; never throws on non-2xx
 - **A map's layout is a repeating group.** Each `plot:` starts a new placement, with its `x` and
   `y` and an optional `rotated` (false by default):
   `'plot: north-bed', 'x: 0', 'y: 0', 'plot: south-bed', 'x: 96', 'y: 0', 'rotated: true'`.
-  The world keeps the layout by plot alias, so a later `checkMap` compares each plot as it is
-  then, after any resize.
+  The world keeps the layout by plot alias, with the size each plot was placed at, so a later
+  `checkMap` compares each plot's name and type as they are then. A placement keeps its size
+  when the plot is resized, unless its map is in the latest year the spec has made, as the
+  service does. A plot already on the map keeps its size when it is moved; a plot new to it takes
+  its size now.
+- **A map belongs to a year.** `createMap` takes an optional `year:`, and without one uses the
+  spec's default year. A year made with no `previous:` comes from 9000–9499, and a year made with
+  one is later than it, so a spec that makes `earlier`, then `later` with `previous: earlier`,
+  knows `later` is the latest year there is. `createYear`'s `copy:` copies maps of `previous` into
+  the new year, and names each copy `<map>-<year>` (`front-later`).
 - **`checkPlacements` is a repeating group too.** Each `plot:` names the map it is on:
   `'plot: north-bed', 'map: front', 'plot: east-bed', 'map: back'`. The list of placements holds
-  every placed plot, the gardener's own included, so the driver checks only the plots a spec
-  names, and their order among themselves.
+  every plot placed in a year, the gardener's own included, so the driver checks only the plots a
+  spec names, and their order among themselves. Every map named must be in one year, whose list
+  is read.
 - **`createMapsTogether` and `updateMapsTogether` send their requests at once**, so the map
   writes' transactions run side by side. The aliases are made up (`together-1`, `together-1-2`,
   `together-1-added`). A spec does not name them. Without the deadlock fixes, 8 maps failed every
@@ -103,8 +112,8 @@ Three things make sure a run removes what it created:
 1. **Each spec's `afterEach(cleanup)`** deletes what the spec registered, newest first, and retries
    what was rejected with a 409, for as long as each pass gets something deleted. It never throws,
    so it can't mask a test's own failure. What it can't delete goes to stderr.
-2. **The residue check** runs after the last spec. It lists `acc-` plants, plots, maps, plantings,
-   categories, subcategories and schedules, and years in 9000–9999 with their journal and log
+2. **The residue check** runs after the last spec. It lists `acc-` plants, plots, maps (in every year),
+   plantings, categories, subcategories and schedules, and years in 9000–9999 with their journal and log
    entries. If it finds anything, **it fails the run**, even when every test passed.
 3. **The foreign keys** tie every row the API can't list (status history, year mappings, schedule
    links, harvests, map placements) to a parent the check does list. The report at the top of
@@ -121,9 +130,9 @@ DELETE h FROM harvests h JOIN plantings p ON p.planting_id = h.planting_id
 DELETE FROM plantings WHERE planting_name LIKE 'acc-%' OR current_planting_year BETWEEN 9000 AND 9999;
 DELETE FROM garden_journal WHERE planting_year BETWEEN 9000 AND 9999;
 DELETE FROM garden_activity_log WHERE planting_year BETWEEN 9000 AND 9999;
+DELETE FROM maps WHERE name LIKE 'acc-%' OR planting_year BETWEEN 9000 AND 9999;
 DELETE FROM planting_years WHERE planting_year BETWEEN 9000 AND 9999;
 DELETE FROM plants WHERE friendly_name LIKE 'acc-%';
-DELETE FROM maps WHERE name LIKE 'acc-%';
 DELETE FROM plots WHERE friendly_name LIKE 'acc-%';
 DELETE FROM activity_schedules WHERE name LIKE 'acc-%';
 DELETE FROM plant_subcategories WHERE subcategory_name LIKE 'acc-%';

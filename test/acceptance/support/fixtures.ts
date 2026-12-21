@@ -20,6 +20,12 @@ export const FIXTURE_PREFIX = 'acc';
  */
 export const TEST_YEAR_MIN = 9000;
 export const TEST_YEAR_MAX = 9999;
+/**
+ * A year made with no year before it is chosen from TEST_YEAR_MIN to here, so a year made after it
+ * has the rest of the range to be chosen from. The service resizes a plot's placement in the
+ * latest year only, so a spec about that must know which of its years is the latest.
+ */
+export const TEST_YEAR_FIRST_MAX = 9499;
 
 /**
  * Real dates, whatever the test year: the service never ties harvest, journal
@@ -61,6 +67,7 @@ export interface NewPlot {
 }
 
 export interface NewMap {
+  plantingYear: number,
   name: string,
   description: string,
   lengthInInches: number,
@@ -71,6 +78,7 @@ export interface NewPlantingYear {
   plantingYear: number,
   previousPlantingYear: number,
   carryForwardPlantingIds: string[],
+  copyMapIds: string[],
   lastFrostDate: string,
   targetPlantingDate: string,
 }
@@ -174,8 +182,9 @@ export function aPlot(overrides: Partial<NewPlot> = {}): NewPlot {
   return { friendlyName: fixtureName('plot'), lengthInInches: 96, widthInInches: 48, plotType: 'raised bed', ...overrides, };
 }
 
-export function aMap(overrides: Partial<NewMap> = {}): NewMap {
+export function aMap(plantingYear: number, overrides: Partial<NewMap> = {}): NewMap {
   return {
+    plantingYear,
     name: fixtureName('map'),
     description: 'Written by the acceptance suite',
     lengthInInches: 200,
@@ -190,6 +199,7 @@ export function aPlantingYear(plantingYear: number, overrides: Partial<NewPlanti
     // A year with nothing in it, so that nothing carries forward by accident.
     previousPlantingYear: plantingYear - 1,
     carryForwardPlantingIds: [],
+    copyMapIds: [],
     lastFrostDate: `${plantingYear}-05-01`,
     targetPlantingDate: `${plantingYear}-05-15`,
     ...overrides,
