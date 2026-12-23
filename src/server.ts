@@ -3,11 +3,11 @@
 // First, so that .env is read before any module that this file imports reads process.env
 import 'dotenv/config';
 import http from 'http';
+import path from 'path';
+
+import { runMigrations } from '@feral-auth/persistence-tools/migrations';
 
 import getApp from './app';
-// @ts-ignore
-import schemaUtils from './util/schema-utils';
-import utils from './util/utilities';
 import mysqlConnection from './database/mysql-connection';
 import { getLogger } from './logging';
 import { ensureError } from './errors';
@@ -46,16 +46,20 @@ const initApp = async () => {
   const app = getApp(port);
 
   try {
-    const deploymentEnvironment = process.env.DEPLOYMENT_ENVIRONMENT;
-    logger.info(`Migrating the database in ${deploymentEnvironment}`);
-    const sleepTime = 20;
+    logger.info(`Migrating the database in ${process.env.DEPLOYMENT_ENVIRONMENT}`);
 
-    if (deploymentEnvironment !== 'dev') {
-      logger.info(`Waiting ${sleepTime} seconds for the database to start`);
-      await utils.sleep(sleepTime * 1000);
-    }
-
-    await schemaUtils.performMigration();
+    // Waits for the database first
+    await runMigrations({
+      connection: {
+        host: process.env.MYSQL_HOST,
+        user: process.env.MYSQL_RW_USER,
+        password: process.env.MYSQL_RW_PASSWORD,
+        database: process.env.MYSQL_DATABASE,
+      },
+      // Of the folder the service is started in, as in the image
+      migrationsDir: path.resolve('migrations'),
+      logger,
+    });
   } catch (err) {
     logger.fatal(ensureError(err), 'Error migrating the database; exiting');
     process.exit(1);

@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-# @feral-auth/token-verifier is a private npm package, so npm ci needs a token.
+# The @feral-auth packages are private to its npm org, so npm ci needs a token.
 # It comes in as a build secret, mounted only while npm ci runs, so it is in no
 # layer of the image:
 #
@@ -53,14 +53,13 @@ WORKDIR ${HOME}
 COPY --from=dependency-stage ${HOME}/node_modules ./node_modules
 COPY --from=build-stage ${HOME}/dist ./dist
 COPY package.json ./package.json
-COPY ./database.json ${HOME}/
 COPY ./migrations ${HOME}/migrations
 
 USER node
 
 EXPOSE 8002
 
-# The start period covers the 20 s wait for the database outside dev, plus the migrations.
+# The start period covers the wait for the database, a minute at most, and the migrations.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s \
     CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 8002) + '/api/vigilant-harvest-service/v0/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
 
