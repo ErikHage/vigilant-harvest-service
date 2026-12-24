@@ -94,12 +94,12 @@ async function execTransactionQuery<T extends QueryResult>(queriesArray: Array<Q
   try {
     await conn.beginTransaction();
 
-    const promises: Promise<[T, FieldPacket[]]>[] = [];
-    queriesArray.forEach((queryPayload: QueryPayload) => {
-      promises.push(conn.query(queryPayload.sql, queryPayload.params));
-    });
-
-    const results = await Promise.all(promises);
+    // One at a time, never all at once: a deadlock ends the transaction, so a query already sent
+    // behind the one that failed would run outside it and commit on its own
+    const results: [T, FieldPacket[]][] = [];
+    for (const queryPayload of queriesArray) {
+      results.push(await conn.query<T>(queryPayload.sql, queryPayload.params));
+    }
 
     await conn.commit();
 

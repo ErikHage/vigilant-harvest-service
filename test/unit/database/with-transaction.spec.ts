@@ -181,6 +181,37 @@ describe('withTransaction, on any other error', () => {
   });
 });
 
+describe('execTransactionQuery', () => {
+  const queries = [ 'first', 'second', 'third', ].map(sql => ({ sql, params: [], }));
+
+  it('sends no query after one that fails, since a deadlock has ended the transaction', async () => {
+    const connection = fakeConnection();
+    connection.query
+      .mockImplementationOnce(() => Promise.resolve([ [], [], ]))
+      .mockImplementationOnce(() => Promise.reject(deadlock()));
+    getConnection.mockResolvedValueOnce(connection);
+
+    const error = await caught(db.execTransactionQuery(queries));
+
+    expect(error.status).toBe(503);
+    expect(connection.query).toHaveBeenCalledTimes(2);
+    expect(connection.query).not.toHaveBeenCalledWith('third', []);
+    expect(connection.rollback).toHaveBeenCalledTimes(1);
+    expect(connection.commit).not.toHaveBeenCalled();
+  });
+
+  it('answers with each result, in the order of the queries', async () => {
+    const connection = fakeConnection();
+    queries.forEach(({ sql, }) => connection.query.mockImplementationOnce(() => Promise.resolve([ sql, [], ])));
+    getConnection.mockResolvedValueOnce(connection);
+
+    const results = await db.execTransactionQuery(queries);
+
+    expect(results.map(([ result, ]) => result)).toEqual([ 'first', 'second', 'third', ]);
+    expect(connection.commit).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('retryDelayMs', () => {
   it.each([
     [ 1, 0, 25, ],
