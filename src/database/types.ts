@@ -1,10 +1,1 @@
-import { RowDataPacket } from 'mysql2';
-
-export interface QueryPayload {
-  sql: string,
-  params: Array<string | number | null>
-}
-
-export interface CountRow extends RowDataPacket {
-  count: number,
-}
+export type { QueryPayload, } from '@feral-auth/persistence-tools/database';

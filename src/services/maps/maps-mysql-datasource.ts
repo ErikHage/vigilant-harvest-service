@@ -1,4 +1,4 @@
-import { RowDataPacket } from 'mysql2';
+import { RowDataPacket } from '@feral-auth/persistence-tools/database';
 
 import db, { RowNotFoundError, Transaction } from '../../database';
 import {

@@ -1,6 +1,6 @@
 import { ActivityLogEntry, ActivityLogEntryRequest, ActivityLogEntryRow } from './types';
 
-import mysqlUtils from '../../database/mysql-utils';
+import { toApiAuditTimestamp, toApiDateTime } from '@feral-auth/persistence-tools/database';
 
 const activityLogEntries = {
   upsert: {
@@ -20,12 +20,12 @@ const activityLogEntries = {
     return {
       entryId: row.entry_id,
       plantingYear: row.planting_year,
-      entryDate: mysqlUtils.toApiDateTime(row.entry_date),
+      entryDate: toApiDateTime(row.entry_date),
       activityType: row.activity_type,
       subType: row.sub_type,
       comments: row.comments,
-      dateCreated: mysqlUtils.toApiAuditTimestamp(row.date_created),
-      dateModified: mysqlUtils.toApiAuditTimestamp(row.date_modified),
+      dateCreated: toApiAuditTimestamp(row.date_created),
+      dateModified: toApiAuditTimestamp(row.date_modified),
     }
   },
 };

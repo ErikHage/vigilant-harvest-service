@@ -11,7 +11,7 @@ import {
 import { QueryPayload } from '../../database/types';
 
 import queries from './queries';
-import db, { RowNotFoundError } from '../../database'
+import db, { execAll, RowNotFoundError } from '../../database'
 import rowMapper from './row-mapper';
 import { ensureError, FeralError } from '../../errors';
 import constants from '../../util/constants';
@@ -19,7 +19,7 @@ import { PlantingsBreakdown, PlantingsBreakdownRow } from '../planting-years/typ
 import { PlanningPlanting, PlanningPlantingRow } from '../planning/types';
 
 async function insertPlanting(planting: Planting): Promise<Planting> {
-  const transaction: QueryPayload[] = [
+  const queriesToRun: QueryPayload[] = [
     {
       sql: queries.plantings.insert,
       params: rowMapper.plantings.insert.toParams(planting),
@@ -32,23 +32,21 @@ async function insertPlanting(planting: Planting): Promise<Planting> {
   ];
 
   try {
-    await db.execTransactionQuery(transaction);
+    await db.withTransaction(transaction => execAll(transaction, queriesToRun));
     return await getPlantingById(planting.plantingId);
   } catch (err) {
-    throw new FeralError('Error inserting planting', ensureError(err))
-      .withDebugParams({ transaction, });
+    throw new FeralError('Error inserting planting', ensureError(err));
   }
 }
 
 async function splitPlanting(sourcePlantingId: string, splits: SplitData[]): Promise<void> {
   const sourcePlanting = await getPlantingById(sourcePlantingId);
-  const transaction: QueryPayload[] = _buildSplitQueries(sourcePlanting, splits);
+  const queriesToRun: QueryPayload[] = _buildSplitQueries(sourcePlanting, splits);
 
   try {
-    await db.execTransactionQuery(transaction);
+    await db.withTransaction(transaction => execAll(transaction, queriesToRun));
   } catch (err) {
-    throw new FeralError('Error cloning planting', ensureError(err))
-      .withDebugParams({ transaction, });
+    throw new FeralError('Error cloning planting', ensureError(err));
   }
 }
 
@@ -63,17 +61,16 @@ async function plantPlanting(
   remainder: SplitData | undefined,
   comment: string
 ): Promise<void> {
-  const transaction: QueryPayload[] = [
+  const queriesToRun: QueryPayload[] = [
     ...(remainder ? _buildSplitQueries(planting, [ remainder, ]) : []),
     _getUpdateQueryAndParams(planting.plantingId, plantingUpdate),
     _getInsertStatusHistoryQueryAndParams(planting.plantingId, plantingUpdate.status, comment),
   ];
 
   try {
-    await db.execTransactionQuery(transaction);
+    await db.withTransaction(transaction => execAll(transaction, queriesToRun));
   } catch (err) {
-    throw new FeralError('Error planting out planting', ensureError(err))
-      .withDebugParams({ transaction, });
+    throw new FeralError('Error planting out planting', ensureError(err));
   }
 }
 
@@ -82,16 +79,15 @@ async function plantPlanting(
  * the history row. If either fails, neither is written.
  */
 async function changePlantingStatus(plantingId: string, plantingUpdate: PlantingUpdate, comment: string): Promise<void> {
-  const transaction: QueryPayload[] = [
+  const queriesToRun: QueryPayload[] = [
     _getUpdateQueryAndParams(plantingId, plantingUpdate),
     _getInsertStatusHistoryQueryAndParams(plantingId, plantingUpdate.status, comment),
   ];
 
   try {
-    await db.execTransactionQuery(transaction);
+    await db.withTransaction(transaction => execAll(transaction, queriesToRun));
   } catch (err) {
-    throw new FeralError('Error changing planting status', ensureError(err))
-      .withDebugParams({ transaction, });
+    throw new FeralError('Error changing planting status', ensureError(err));
   }
 }
 
@@ -101,7 +97,7 @@ async function plotExists(plotId: string): Promise<boolean> {
 
 /** The queries that split `splits` off a planting, in order, for one transaction. */
 function _buildSplitQueries(sourcePlanting: Planting, splits: SplitData[]): QueryPayload[] {
-  const transaction: QueryPayload[] = [];
+  const queriesToRun: QueryPayload[] = [];
   const sourcePlantingId = sourcePlanting.plantingId;
 
   let sourceCount: number = sourcePlanting.numberSown!;
@@ -109,34 +105,34 @@ function _buildSplitQueries(sourcePlanting: Planting, splits: SplitData[]): Quer
     const newId = uuidV4();
 
     // copy the planting
-    transaction.push({
+    queriesToRun.push({
       sql: queries.plantings.clone,
       params: [ newId, split.name, sourcePlantingId, ],
     });
     // copy the history
-    transaction.push({
+    queriesToRun.push({
       sql: queries.plantingStatusHistory.clone,
       params: [ newId, sourcePlantingId, ],
     });
     // copy planting years
-    transaction.push({
+    queriesToRun.push({
       sql: queries.yearMapping.clone,
       params: [ newId, sourcePlantingId, ],
     });
 
     // update existing record's count
     const updateQuery = queries.plantings.buildUpdateQuery([ 'current_status', 'number_sown', ]);
-    transaction.push({
+    queriesToRun.push({
       sql: updateQuery,
       params: [ sourcePlanting.currentStatus, sourceCount - split.count, sourcePlantingId, ],
     });
     // update split record's count
-    transaction.push({
+    queriesToRun.push({
       sql: updateQuery,
       params: [ sourcePlanting.currentStatus, split.count, newId, ],
     });
 
-    transaction.push({
+    queriesToRun.push({
       sql: queries.plantingStatusHistory.insert,
       params: [
         sourcePlantingId,
@@ -144,7 +140,7 @@ function _buildSplitQueries(sourcePlanting: Planting, splits: SplitData[]): Quer
         `Split out ${split.count} plants into planting ${split.name}`,
       ],
     });
-    transaction.push({
+    queriesToRun.push({
       sql: queries.plantingStatusHistory.insert,
       params: [
         newId,
@@ -156,7 +152,7 @@ function _buildSplitQueries(sourcePlanting: Planting, splits: SplitData[]): Quer
     sourceCount -= split.count;
   }
 
-  return transaction;
+  return queriesToRun;
 }
 
 function _buildInsertComment(planting: Planting): string {
@@ -168,17 +164,16 @@ function _buildInsertComment(planting: Planting): string {
 }
 
 async function updatePlanting(plantingId: string, plantingUpdate: PlantingUpdate, updateComment?: string): Promise<void> {
-  const transaction: QueryPayload[] = [ _getUpdateQueryAndParams(plantingId, plantingUpdate), ];
+  const queriesToRun: QueryPayload[] = [ _getUpdateQueryAndParams(plantingId, plantingUpdate), ];
 
   if (updateComment) {
-    transaction.push(_getInsertStatusHistoryQueryAndParams(plantingId, 'COMMENT', updateComment));
+    queriesToRun.push(_getInsertStatusHistoryQueryAndParams(plantingId, 'COMMENT', updateComment));
   }
 
   try {
-    await db.execTransactionQuery(transaction);
+    await db.withTransaction(transaction => execAll(transaction, queriesToRun));
   } catch (err) {
-    throw new FeralError('Error updating planting', ensureError(err))
-      .withDebugParams({ transaction, });
+    throw new FeralError('Error updating planting', ensureError(err));
   }
 }
 
@@ -204,8 +199,7 @@ async function insertStatusHistory(plantingId: string, status: string, comment: 
   try {
     await db.execQuery(query);
   } catch (err) {
-    throw new FeralError('Error adding planting status history record', ensureError(err))
-      .withDebugParams({ query, });
+    throw new FeralError('Error adding planting status history record', ensureError(err));
   }
 }
 

@@ -1,6 +1,6 @@
 import { JournalEntryRow, JournalEntry, JournalEntryRequest } from './types';
 
-import mysqlUtils from '../../database/mysql-utils';
+import { toApiAuditTimestamp, toApiDateTime } from '@feral-auth/persistence-tools/database';
 
 const journalEntries = {
   upsert: {
@@ -19,9 +19,9 @@ const journalEntries = {
       entryId: row.entry_id,
       plantingYear: row.planting_year,
       entry: row.entry,
-      entryDate: mysqlUtils.toApiDateTime(row.entry_date),
-      dateCreated: mysqlUtils.toApiAuditTimestamp(row.date_created),
-      dateModified: mysqlUtils.toApiAuditTimestamp(row.date_modified),
+      entryDate: toApiDateTime(row.entry_date),
+      dateCreated: toApiAuditTimestamp(row.date_created),
+      dateModified: toApiAuditTimestamp(row.date_modified),
     }
   },
 };

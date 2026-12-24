@@ -11,7 +11,7 @@ import {
   PlacementRow
 } from './types';
 
-import mysqlUtils from '../../database/mysql-utils';
+import { booleanToDbInt, dbIntToBoolean } from '@feral-auth/persistence-tools/database';
 
 type ColumnValue = string | number | null;
 
@@ -68,7 +68,7 @@ const mapPlots = {
         plantingYear,
         placement.x,
         placement.y,
-        mysqlUtils.booleanToDbInt(placement.rotated),
+        booleanToDbInt(placement.rotated),
         placement.lengthInInches,
         placement.widthInInches,
       ]);
@@ -81,7 +81,7 @@ const mapPlots = {
       return [
         placement.x,
         placement.y,
-        mysqlUtils.booleanToDbInt(placement.rotated),
+        booleanToDbInt(placement.rotated),
         placement.plotId,
         plantingYear,
       ];
@@ -93,12 +93,12 @@ const mapPlots = {
       plotId: row.plot_id,
       friendlyName: row.friendly_name,
       plotType: row.plot_type,
-      isActive: mysqlUtils.dbIntToBoolean(row.is_active),
+      isActive: dbIntToBoolean(row.is_active),
       lengthInInches: row.length_in_inches,
       widthInInches: row.width_in_inches,
       x: row.x,
       y: row.y,
-      rotated: mysqlUtils.dbIntToBoolean(row.rotated),
+      rotated: dbIntToBoolean(row.rotated),
     };
   },
 };

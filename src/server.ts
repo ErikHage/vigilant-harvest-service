@@ -8,7 +8,8 @@ import path from 'path';
 import { runMigrations } from '@feral-auth/persistence-tools/migrations';
 
 import getApp from './app';
-import mysqlConnection from './database/mysql-connection';
+import db from './database';
+import { getConnectionSettings } from './database/config';
 import { getLogger } from './logging';
 import { ensureError } from './errors';
 
@@ -50,12 +51,7 @@ const initApp = async () => {
 
     // Waits for the database first
     await runMigrations({
-      connection: {
-        host: process.env.MYSQL_HOST,
-        user: process.env.MYSQL_RW_USER,
-        password: process.env.MYSQL_RW_PASSWORD,
-        database: process.env.MYSQL_DATABASE,
-      },
+      connection: getConnectionSettings(),
       // Of the folder the service is started in, as in the image
       migrationsDir: path.resolve('migrations'),
       logger,
@@ -74,7 +70,7 @@ const initApp = async () => {
   // itself, and `docker stop` waits 10s, then kills it. close() lets requests
   // in flight finish, and then the database pool closes its connections.
   const shutDown = () => server.close(() => {
-    mysqlConnection.endPool().finally(() => process.exit(0));
+    db.end().finally(() => process.exit(0));
   });
   process.on('SIGTERM', shutDown);
   process.on('SIGINT', shutDown);

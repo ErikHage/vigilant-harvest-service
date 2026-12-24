@@ -1,4 +1,4 @@
-import mysqlUtils from '../../database/mysql-utils';
+import { dbIntToBoolean, nullableBooleanToDbInt, toApiAuditTimestamp } from '@feral-auth/persistence-tools/database';
 import { CategorySubcategoryRow, Plant, PlantRow, PlantUpsertInstruction } from './types';
 import { ActivityScheduleRow } from '../schedules/types';
 import scheduleMappers from '../schedules/row-mapper';
@@ -15,8 +15,8 @@ function fromRow(row: PlantRow, activityScheduleRows: ActivityScheduleRow[]): Pl
     friendlyName: row.friendly_name,
     lifespanType: row.lifespan_type,
     activitySchedules: activityScheduleRows.map(scheduleMappers.schedules.list.fromRow),
-    dateCreated: mysqlUtils.toApiAuditTimestamp(row.date_created),
-    dateModified: mysqlUtils.toApiAuditTimestamp(row.date_modified),
+    dateCreated: toApiAuditTimestamp(row.date_created),
+    dateModified: toApiAuditTimestamp(row.date_modified),
     taxonomy: {
       family: row.family,
       genus: row.genus,
@@ -39,7 +39,7 @@ function fromRow(row: PlantRow, activityScheduleRows: ActivityScheduleRow[]): Pl
     growing: {
       requiredSun: row.required_sun,
       daysToMaturity: row.days_to_maturity,
-      isClimbing: mysqlUtils.dbIntToBoolean(row.is_climbing),
+      isClimbing: dbIntToBoolean(row.is_climbing),
       climbingHeightFeet: row.climbing_height_feet,
       plantSize: row.plant_size,
       growingNotes: row.growing_notes,
@@ -77,7 +77,7 @@ const insert = {
     plant.planting.instructions ?? null,
     plant.growing.requiredSun ?? null,
     plant.growing.daysToMaturity ?? null,
-    mysqlUtils.nullableBooleanToDbInt(plant.growing.isClimbing),
+    nullableBooleanToDbInt(plant.growing.isClimbing),
     plant.growing.climbingHeightFeet ?? null,
     plant.growing.plantSize ?? null,
     plant.growing.growingNotes ?? null,

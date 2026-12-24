@@ -6,7 +6,7 @@ import { QueryPayload } from '../../database/types';
 import queries from './queries';
 import plantingQueries from '../plantings/queries';
 import mapQueries from '../maps/queries';
-import db, { RowNotFoundError } from '../../database';
+import db, { execAll, RowNotFoundError } from '../../database';
 import rowMapper from './row-mapper';
 
 /**
@@ -49,7 +49,7 @@ async function insertPlantingYear(plantingYear: NewPlantingYear, carryForwardPla
     ...copyMapQueries,
   ];
 
-  await db.execTransactionQuery(queriesToRun);
+  await db.withTransaction(transaction => execAll(transaction, queriesToRun));
 
   // read back, so a new year is returned the way every other read returns one
   return await getPlantingYear(plantingYear.plantingYear);

@@ -1,4 +1,4 @@
-import { RowDataPacket } from 'mysql2';
+import { RowDataPacket } from '@feral-auth/persistence-tools/database';
 
 /*
  * A garden map and the plots placed on it. See map-geometry for the coordinate system: integer

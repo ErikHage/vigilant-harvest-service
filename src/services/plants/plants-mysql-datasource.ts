@@ -12,9 +12,9 @@ import {
 import { QueryPayload } from '../../database/types';
 
 import queries from './queries';
-import db, { RowNotFoundError } from '../../database'
+import db, { execAll, RowNotFoundError } from '../../database'
 import rowMapper from './row-mapper';
-import { ResultSetHeader } from 'mysql2';
+import { ResultSetHeader } from '@feral-auth/persistence-tools/database';
 import { ActivityScheduleRow } from '../schedules/types';
 
 async function insertPlant(plant: PlantUpsertInstruction): Promise<Plant> {
@@ -49,10 +49,10 @@ async function updateScheduleAssignment(scheduleAssignmentRequest: PlantSchedule
     params: [ scheduleAssignmentRequest.plantId, activityScheduleId, ],
   }));
 
-  await db.execTransactionQuery([
+  await db.withTransaction(transaction => execAll(transaction, [
     ...assignQueries,
     ...unassignQueries,
-  ]);
+  ]));
 
   return await getPlantById(scheduleAssignmentRequest.plantId);
 }

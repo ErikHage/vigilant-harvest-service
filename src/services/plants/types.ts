@@ -1,4 +1,4 @@
-import { RowDataPacket } from 'mysql2';
+import { RowDataPacket } from '@feral-auth/persistence-tools/database';
 import { ActivitySchedule, ActivityScheduleResponse } from '../schedules/types';
 
 interface Taxonomy {

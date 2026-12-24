@@ -1,4 +1,4 @@
-import { ResultSetHeader } from 'mysql2';
+import { ResultSetHeader } from '@feral-auth/persistence-tools/database';
 
 import {
   DefaultHarvestTypeRow,
@@ -16,7 +16,7 @@ import {
 import { QueryPayload } from '../../database/types';
 
 import queries from './queries';
-import db from '../../database'
+import db, { execAll } from '../../database'
 import rowMapper from './row-mapper';
 
 async function upsertHarvests(harvests: HarvestUpsertInstruction[]): Promise<HarvestSaveResult> {
@@ -30,12 +30,12 @@ async function upsertHarvests(harvests: HarvestUpsertInstruction[]): Promise<Har
     ...harvests.map(harvest => ({ sql: queries.insertOrAddHarvest, params: rowMapper.insert.toParams(harvest), })),
   ];
 
-  const results = await db.execTransactionQuery<ResultSetHeader>(queriesToRun);
+  const results = await db.withTransaction(transaction => execAll<ResultSetHeader>(transaction, queriesToRun));
   const inserts = results.slice(queriesToRun.length - harvests.length);
 
   // An insert that made a row answers 1, and one that added to a row on its day and type answers 2.
   // A stored harvest written again is made anew too, but that's an edit, not a new harvest.
-  const created = harvests.some((harvest, index) => !harvest.replacesStoredHarvest && inserts[index]![0].affectedRows === 1);
+  const created = harvests.some((harvest, index) => !harvest.replacesStoredHarvest && inserts[index]!.affectedRows === 1);
 
   // Re-read by planting, day and type rather than by id: a harvest added to another is that one
   // now. Several sent harvests can be one row, which is answered once.

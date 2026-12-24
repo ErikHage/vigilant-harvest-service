@@ -1,22 +1,11 @@
-let dbConfig: object | undefined;
+import { MysqlConnectionSettings } from '@feral-auth/persistence-tools/database';
 
-function getDbConfig() {
-  if (dbConfig !== undefined) {
-    return dbConfig
-  }
-
-  dbConfig = {
+/** Where the database is, for the migrations and the queries alike. */
+export function getConnectionSettings(): MysqlConnectionSettings {
+  return {
     host: process.env.MYSQL_HOST,
     user: process.env.MYSQL_RW_USER,
     password: process.env.MYSQL_RW_PASSWORD,
     database: process.env.MYSQL_DATABASE,
-    namedPlaceholders: true,
-    dateStrings: true,
-  }
-
-  return dbConfig;
-}
-
-export default {
-  getDbConfig,
+  };
 }

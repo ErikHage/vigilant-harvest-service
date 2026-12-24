@@ -1,4 +1,4 @@
-import { ResultSetHeader } from 'mysql2';
+import { ResultSetHeader } from '@feral-auth/persistence-tools/database';
 
 import { QueryPayload } from '../../database/types';
 import { Plot, PlotRow } from './types';

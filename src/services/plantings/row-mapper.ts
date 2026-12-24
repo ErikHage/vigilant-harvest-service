@@ -8,7 +8,7 @@ import {
 } from './types';
 import { PlantingsBreakdown, PlantingsBreakdownRow } from '../planting-years/types';
 
-import mysqlUtils from '../../database/mysql-utils';
+import { toApiAuditTimestamp } from '@feral-auth/persistence-tools/database';
 import constants from '../../util/constants';
 import { PlanningPlanting, PlanningPlantingRow } from '../planning/types';
 
@@ -126,8 +126,8 @@ const plantings = {
       numberTransplanted: row.number_transplanted,
       currentStatus: row.current_status,
       notes: row.notes,
-      dateCreated: mysqlUtils.toApiAuditTimestamp(row.date_created),
-      dateModified: mysqlUtils.toApiAuditTimestamp(row.date_modified),
+      dateCreated: toApiAuditTimestamp(row.date_created),
+      dateModified: toApiAuditTimestamp(row.date_modified),
       statusHistory: historyRows?.map(plantingStatusHistory.fromRow),
     };
   },
@@ -161,8 +161,8 @@ const plantingStatusHistory = {
       plantingId: row.planting_id,
       plantingStatus: row.planting_status,
       comment: row.comment,
-      dateCreated: mysqlUtils.toApiAuditTimestamp(row.date_created),
-      dateModified: mysqlUtils.toApiAuditTimestamp(row.date_modified),
+      dateCreated: toApiAuditTimestamp(row.date_created),
+      dateModified: toApiAuditTimestamp(row.date_modified),
     };
   },
 };
