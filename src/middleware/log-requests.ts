@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 
 import { getLogger } from '../logging';
+import environment from '../util/environment';
 
 const logger = getLogger('log-requests');
 
@@ -10,7 +11,7 @@ const logger = getLogger('log-requests');
  */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export default (request: Request, response: Response, next: NextFunction) => {
-  if (process.env.DEPLOYMENT_ENVIRONMENT === 'dev') {
+  if (environment.isDev()) {
     logger.debug(
       { query: request.query, params: request.params, body: request.body, },
       `Request: ${request.method} ${request.baseUrl}${request.path}`

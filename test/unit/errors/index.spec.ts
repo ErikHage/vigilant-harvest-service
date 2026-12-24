@@ -1,6 +1,38 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ensureError, FeralError } from '../../../src/errors';
+
+describe('withDebugParams', () => {
+  const request = { plotId: 'plot-1', name: 'typed by a user', weight: 180, };
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('keeps everything in dev', () => {
+    vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'dev');
+
+    expect(new FeralError('failed').withDebugParams({ ...request, request, }).toObject().debugParams)
+      .toEqual({ ...request, request, });
+  });
+
+  it.each([ 'production', 'Dev', undefined, ])('keeps only the ids when the environment is %s', environment => {
+    vi.stubEnv('DEPLOYMENT_ENVIRONMENT', environment);
+
+    const cause = new FeralError('inner').withDebugParams({ request, entryId: 7, });
+    const error = new FeralError('outer', cause).withDebugParams(request);
+
+    expect(error.debugParams).toEqual({ plotId: 'plot-1', });
+    expect(cause.debugParams).toEqual({ entryId: 7, });
+    expect(JSON.stringify(error.toObject())).not.toContain('typed by a user');
+  });
+
+  it('drops an id that holds more than an id', () => {
+    vi.stubEnv('DEPLOYMENT_ENVIRONMENT', 'production');
+
+    expect(new FeralError('failed').withDebugParams({ plotId: request, }).debugParams).toEqual({});
+  });
+});
 
 describe('ensureError', () => {
   it('keeps a FeralError as it is', () => {

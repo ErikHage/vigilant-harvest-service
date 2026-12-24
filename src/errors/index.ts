@@ -1,3 +1,5 @@
+import environment from '../util/environment';
+
 function fromError(err: Error): FeralError {
   const message = messageOf(err);
 
@@ -54,6 +56,12 @@ export function ensureError(value: unknown): FeralError {
   return new FeralError(`This value was thrown as is, not through an Error: ${stringValue}`);
 }
 
+/** The fields named as ids that hold one: enough to find the record, and nothing else a user typed. */
+function idsIn(debugParams: object): object {
+  return Object.fromEntries(Object.entries(debugParams).filter(([ key, value, ]) =>
+    key.endsWith('Id') && (typeof value === 'string' || typeof value === 'number')));
+}
+
 /** What a client is told: no wrapped causes and no debug parameters. */
 export interface FeralErrorResponse {
   name: string,
@@ -91,8 +99,12 @@ export class FeralError extends Error {
     this.debugParams = {};
   }
 
+  /**
+   * For the log. A request can hold anything a user typed, so it is kept whole in dev only: anywhere
+   * else, only its ids are.
+   */
   withDebugParams(debugParams: object): FeralError {
-    this.debugParams = debugParams;
+    this.debugParams = environment.isDev() ? debugParams : idsIn(debugParams);
     return this;
   }
 

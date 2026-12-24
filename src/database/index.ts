@@ -10,6 +10,7 @@ import {
 import { getConnectionSettings } from './config';
 import { ensureError, FeralError } from '../errors';
 import { getLogger } from '../logging';
+import environment from '../util/environment';
 
 export type { Transaction, } from '@feral-auth/persistence-tools/database';
 
@@ -63,5 +64,5 @@ export default createDatabase({
   logger: getLogger('database'),
   toError: error => new MysqlError(error),
   // They can hold anything a user sent, so they are logged in dev only
-  includeParamsInErrors: process.env.DEPLOYMENT_ENVIRONMENT === 'dev',
+  includeParamsInErrors: environment.isDev(),
 });
