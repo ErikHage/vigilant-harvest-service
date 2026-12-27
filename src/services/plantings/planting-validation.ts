@@ -1,4 +1,4 @@
-import { PlantingUpdateRequest } from './types';
+import { Planting, PlantingUpdateRequest } from './types';
 import { PlantingValidationError } from './errors';
 import constants from '../../util/constants'
 
@@ -42,6 +42,25 @@ function validateUpdateInput(currentStatus: string, updateRequest: PlantingUpdat
   }
 }
 
+/**
+ * A planting keeps a number once it has one, and 0 is none. The app sends the number with every
+ * save, so one from before a number was needed may send the none it has.
+ */
+function validateNumbersKept(
+  planting: Pick<Planting, 'numberSown' | 'numberTransplanted'>,
+  updateRequest: PlantingUpdateRequest
+): void {
+  for (const field of [ 'numberSown', 'numberTransplanted', ] as const) {
+    const sent = updateRequest[field];
+    const isNone = sent === null || sent === 0;
+
+    if (isNone && sent !== (planting[field] ?? null)) {
+      throw new PlantingValidationError(`${field} must be at least 1`).withDebugParams({ updateRequest, });
+    }
+  }
+}
+
 export default {
+  validateNumbersKept,
   validateUpdateInput,
 };

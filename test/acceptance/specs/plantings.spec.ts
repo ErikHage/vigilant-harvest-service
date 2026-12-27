@@ -206,6 +206,24 @@ describe('plantings', () => {
     await plantings.checkInvalidUpdateIsRejected('as: gardener', 'planting: row-one', `problem: ${problem}`);
   });
 
+  it('corrects the number sown of a started planting', async () => {
+    await plantings.createPlanting('as: gardener', 'planting: row-one', 'plant: tomato');
+    await plantings.start('as: gardener', 'planting: row-one', 'numberSown: 10');
+
+    await plantings.correctNumberSown('as: gardener', 'planting: row-one', 'numberSown: 8');
+  });
+
+  it.each([ '0', 'null', 'an empty string', ])('keeps the numbers of a planting when they are sent as %s', async sentAs => {
+    await plots.createPlot('as: gardener', 'plot: north-bed');
+    await plantings.createPlanting('as: gardener', 'planting: started', 'plant: tomato');
+    await plantings.start('as: gardener', 'planting: started', 'numberSown: 10');
+    await plantings.createPlanting('as: gardener', 'planting: planted', 'plant: tomato');
+    await plantings.plant('as: gardener', 'planting: planted', 'plot: north-bed', 'numberTransplanted: 4');
+
+    await plantings.checkNumberCannotBeRemoved('as: gardener', 'planting: started', 'field: numberSown', `sentAs: ${sentAs}`);
+    await plantings.checkNumberCannotBeRemoved('as: gardener', 'planting: planted', 'field: numberTransplanted', `sentAs: ${sentAs}`);
+  });
+
   it('accepts an update as the app sends it', async () => {
     await plantings.createPlanting('as: gardener', 'planting: row-one', 'plant: tomato');
 
@@ -234,6 +252,7 @@ describe('plantings', () => {
     'a split with no list',
     'a split with a nameless entry',
     'a split with a count that is not a number',
+    'a split with none in it',
     'a comment that is not a string',
   ])('rejects an action with %s', async problem => {
     await plantings.createPlanting('as: gardener', 'planting: row-one', 'plant: tomato');

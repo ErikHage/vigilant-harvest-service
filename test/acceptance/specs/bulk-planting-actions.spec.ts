@@ -47,10 +47,8 @@ describe('bulk planting actions', () => {
     await bulkActions.checkYearHoldsOnly('as: gardener', 'planting: row-one', 'planting: row-two');
   });
 
-  // row-one was never started, and row-two was recorded with 0 sown, which is no number
-  it('plants the number given for a planting with none sown', async () => {
-    await plantings.startWithNoneRecorded('as: gardener', 'planting: row-two');
-
+  // a recorded 0 is none too, but only the unit suite can make one
+  it('plants the number given for a planting never started', async () => {
     await bulkActions.plant('as: gardener', 'plot: north-bed',
       'planting: row-one', 'numberTransplanted: 3', 'planting: row-two', 'numberTransplanted: 5');
 
@@ -92,8 +90,6 @@ describe('bulk planting actions', () => {
   });
 
   it('changes nothing when a planting would be left with no number', async () => {
-    await plantings.startWithNoneRecorded('as: gardener', 'planting: row-two');
-
     await bulkActions.checkRejected('as: gardener', 'action: START', 'because: needs numberSown', 'blames: row-one',
       'planting: row-one');
     await bulkActions.checkRejected('as: gardener', 'action: PLANT', 'because: needs numberTransplanted', 'blames: row-one, row-two',

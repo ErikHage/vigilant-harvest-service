@@ -111,7 +111,8 @@ const update = {
     const body = bodyOf(req);
 
     // A field left out keeps what is stored, and one sent empty is cleared. A planting can't be
-    // without its name or its plant, so those two can't be sent empty.
+    // without its name or its plant, so those two can't be sent empty. Its numbers may be 0 or empty
+    // only when they already are, which the service checks.
     return {
       name: ifSent(body.name, value => requiredString(value, 'name', NAME)),
       plantId: ifSent(body.plantId, value => requiredString(value, 'plantId', ID)),
@@ -187,8 +188,8 @@ function _parseSplitActionData(body: Record<string, unknown>): SplitActionData {
 
       return {
         name: requiredString(split.name, `${field}.name`, NAME),
-        // the app starts each split at 0; the service checks the total against what was sown
-        count: requiredInteger(split.count, `${field}.count`, COUNT),
+        // each is a started planting; the service checks the total against what was sown
+        count: requiredInteger(split.count, `${field}.count`, PLANTING_COUNT),
       };
     }),
   };

@@ -120,6 +120,7 @@ async function updatePlanting(plantingId: string, plantingUpdateRequest: Plantin
     const planting: Planting = await getPlantingById(plantingId);
 
     plantingValidation.validateUpdateInput(planting.currentStatus, plantingUpdateRequest);
+    plantingValidation.validateNumbersKept(planting, plantingUpdateRequest);
 
     const plantingUpdate: PlantingUpdate = {
       status: planting.currentStatus,

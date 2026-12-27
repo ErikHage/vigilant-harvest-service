@@ -3,7 +3,7 @@ import { optional, parseDslArgs, required } from '@feral-auth/ts-simple-dsl';
 import { actor, alias } from './params';
 import { aPlanting, fixtureName } from '../support/fixtures';
 import {
-  CLEARABLE_PLANTING_FIELDS,
+  CLEARABLE_PLANTING_FIELDS, PLANTING_NUMBER_FIELDS,
   NEW_PLANTING_PROBLEMS,
   PLANTING_ACTION_PROBLEMS,
   PLANTING_UPDATE_PROBLEMS,
@@ -40,8 +40,13 @@ export interface PlantingsDsl {
   checkUnknownPlantingIsNotFound(...args: string[]): Promise<void>,
   /** `as`, `planting`, `numberSown`, and optional `sowDate`, 2026-03-01 when omitted. */
   start(...args: string[]): Promise<void>,
-  /** `as`, `planting`, a CREATED one. Starts it, then records 0 sown, as a planting from before START needed a number may have. */
-  startWithNoneRecorded(...args: string[]): Promise<void>,
+  /** `as`, `planting`, a STARTED one, `numberSown`. Asserts an update changes it. */
+  correctNumberSown(...args: string[]): Promise<void>,
+  /**
+   * `as`, `planting`, one that has the number, `field`, `numberSown` or `numberTransplanted`, `sentAs`, `0`, `null`
+   * or `an empty string`. Asserts the update is rejected, and the number kept.
+   */
+  checkNumberCannotBeRemoved(...args: string[]): Promise<void>,
   /** `as`, `planting`, `plot`, `numberTransplanted`, and optional `transplantDate`, 2026-05-20 when omitted. */
   plant(...args: string[]): Promise<void>,
   /**
@@ -407,10 +412,30 @@ export function createPlantingsDsl(world: World, plantings: PlantingsDriver): Pl
       );
     },
 
-    async startWithNoneRecorded(...args: string[]): Promise<void> {
-      const params = parseDslArgs(args, { as: actor(), planting: alias(), });
+    async correctNumberSown(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { as: actor(), planting: alias(), numberSown: required().asInteger(), });
 
-      await plantings.startWithNoneRecorded(await world.actorFor(params.as), world.plantingNamed(params.planting));
+      await plantings.updateChangesNumberSown(
+        await world.actorFor(params.as),
+        world.plantingNamed(params.planting),
+        params.numberSown
+      );
+    },
+
+    async checkNumberCannotBeRemoved(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, {
+        as: actor(),
+        planting: alias(),
+        field: required().allowedValues(...PLANTING_NUMBER_FIELDS),
+        sentAs: required().allowedValues('0', 'null', 'an empty string'),
+      });
+
+      await plantings.updateToNoNumberIsRejectedAsBadRequest(
+        await world.actorFor(params.as),
+        world.plantingNamed(params.planting),
+        params.field,
+        ({ '0': 0, 'null': null, 'an empty string': '', } as const)[params.sentAs]
+      );
     },
 
     async checkPlantOfNoneIsRejected(...args: string[]): Promise<void> {

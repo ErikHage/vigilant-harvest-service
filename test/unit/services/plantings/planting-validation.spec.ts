@@ -4,7 +4,7 @@ import plantingValidation from '../../../../src/services/plantings/planting-vali
 import { PlantingValidationError } from '../../../../src/services/plantings/errors';
 import { PlantingUpdateRequest } from '../../../../src/services/plantings/types';
 
-const { validateUpdateInput, } = plantingValidation;
+const { validateNumbersKept, validateUpdateInput, } = plantingValidation;
 
 /** One value for each field an update can carry, so a test can send any of them. */
 const someValueOf: Required<PlantingUpdateRequest> = {
@@ -71,5 +71,39 @@ describe('validateUpdateInput', () => {
 
   it('lets an update that changes nothing through', () => {
     expect(rejection('RETIRED', {})).toBeUndefined();
+  });
+});
+
+describe('validateNumbersKept', () => {
+  const FIELDS = [ 'numberSown', 'numberTransplanted', ] as const;
+
+  const refusal = (stored: number | null | undefined, sent: number | null | undefined, field: (typeof FIELDS)[number]): unknown => {
+    try {
+      // a row's empty column is read as null
+      validateNumbersKept({ [field]: stored as number | undefined, }, { [field]: sent, });
+      return undefined;
+    } catch (err) {
+      return err;
+    }
+  };
+
+  describe.each(FIELDS)('for %s', field => {
+    it.each([ [ 10, 0, ], [ 10, null, ], [ null, 0, ], [ 0, null, ], ])('refuses %s becoming %s, as a 400', (stored, sent) => {
+      const err = refusal(stored, sent, field);
+
+      expect(err).toBeInstanceOf(PlantingValidationError);
+      expect((err as PlantingValidationError).status).toBe(400);
+      expect((err as Error).message).toBe(`${field} must be at least 1`);
+    });
+
+    // the app sends the number with every save, so a planting from before one was needed can still be renamed
+    it.each([ [ 0, 0, ], [ null, null, ], [ undefined, null, ], [ 10, undefined, ], [ 0, undefined, ], ])(
+      'lets %s stay when %s is sent', (stored, sent) => {
+        expect(refusal(stored, sent, field)).toBeUndefined();
+      });
+
+    it.each([ [ 10, 8, ], [ 0, 8, ], [ null, 1, ], ])('lets %s become %s', (stored, sent) => {
+      expect(refusal(stored, sent, field)).toBeUndefined();
+    });
   });
 });

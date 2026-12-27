@@ -153,6 +153,11 @@ const clearableFieldValues: Record<ClearablePlantingField, string | number> = {
   leadTimeWeeks: 3,
 };
 
+/** The numbers a planting keeps once it has them: sown once STARTED, transplanted once PLANTED. */
+export const PLANTING_NUMBER_FIELDS = [ 'numberSown', 'numberTransplanted', ] as const;
+
+export type PlantingNumberField = (typeof PLANTING_NUMBER_FIELDS)[number];
+
 /** Ways an action can be wrong, sent to a CREATED planting. Each is a test of its own. */
 export const PLANTING_ACTION_PROBLEMS = [
   'no action type',
@@ -176,6 +181,7 @@ export const PLANTING_ACTION_PROBLEMS = [
   'a split with no list',
   'a split with a nameless entry',
   'a split with a count that is not a number',
+  'a split with none in it',
   'a comment that is not a string',
 ] as const;
 
@@ -256,6 +262,11 @@ const invalidActions: Record<PlantingActionProblem, { body: object, reason: stri
     body: { actionType: 'SPLIT', splits: [ { name: 'acc-split', count: 'some', }, ], },
     reason: 'splits[0].count must be an integer',
   },
+  // it would be a started planting with no number
+  'a split with none in it': {
+    body: { actionType: 'SPLIT', splits: [ { name: 'acc-split', count: 0, }, ], },
+    reason: 'splits[0].count must be at least 1',
+  },
   'a comment that is not a string': { body: { actionType: 'COMMENT', comment: 42, }, reason: 'comment must be a string', },
 };
 
@@ -277,7 +288,13 @@ export interface PlantingsDriver {
   /** Finds a planting the service made itself, by name, among the ones in that year. */
   plantingNamedInYear(caller: Actor, name: string, plantingYear: number): Promise<CreatedPlanting>,
   start(caller: Actor, planting: CreatedPlanting, numberSown: number, sowDate?: string): Promise<void>,
-  startWithNoneRecorded(caller: Actor, planting: CreatedPlanting): Promise<void>,
+  updateChangesNumberSown(caller: Actor, planting: CreatedPlanting, numberSown: number): Promise<void>,
+  updateToNoNumberIsRejectedAsBadRequest(
+    caller: Actor,
+    planting: CreatedPlanting,
+    field: PlantingNumberField,
+    none: 0 | null | ''
+  ): Promise<void>,
   plantInPlot(
     caller: Actor,
     planting: CreatedPlanting,
@@ -567,15 +584,6 @@ export function createPlantingsDriver(client: HttpClient, registry: ResourceRegi
       );
     },
 
-    async startWithNoneRecorded(caller: Actor, planting: CreatedPlanting): Promise<void> {
-      // a START needs a number, but plantings started before it did may have a 0, as an update may
-      const what = `recording none sown for planting "${planting.name}"`;
-
-      await act(caller, planting, { actionType: 'START', sowDate: SOW_DATE, numberSown: 1, }, `${what}: starting it first`);
-      expectStatus(await as(caller).put(`/plantings/${planting.plantingId}`, { numberSown: 0, }), status.OK, what);
-      expectBodyToContain(await get(caller, planting, `${what}: re-reading it`), { numberSown: 0, }, what);
-    },
-
     async plantInPlot(
       caller: Actor,
       planting: CreatedPlanting,
@@ -678,6 +686,28 @@ export function createPlantingsDriver(client: HttpClient, registry: ResourceRegi
 
       expectBodyToContain(response, { [field]: null, }, what);
       expectThat(statusHistory.some(entry => entry.comment === comment), `a history entry "${comment}"`, response, what);
+    },
+
+    async updateChangesNumberSown(caller: Actor, planting: CreatedPlanting, numberSown: number): Promise<void> {
+      const what = `correcting the number sown of planting "${planting.name}" to ${numberSown}`;
+
+      expectStatus(await as(caller).put(`/plantings/${planting.plantingId}`, { numberSown, }), status.OK, what);
+      expectBodyToContain(await get(caller, planting, `${what}: re-reading it`), { numberSown, }, what);
+    },
+
+    async updateToNoNumberIsRejectedAsBadRequest(
+      caller: Actor,
+      planting: CreatedPlanting,
+      field: PlantingNumberField,
+      none: 0 | null | ''
+    ): Promise<void> {
+      const what = `updating the ${field} of planting "${planting.name}" to ${JSON.stringify(none)}`;
+      const before = (await get(caller, planting, `${what}: reading it first`)).body as Record<string, unknown>;
+
+      const response = await as(caller).put(`/plantings/${planting.plantingId}`, { name: planting.name, [field]: none, });
+
+      expectRejection(response, status.BAD_REQUEST, `${field} must be at least 1`, what);
+      expectBodyToContain(await get(caller, planting, `${what}: re-reading it`), { [field]: before[field], }, what);
     },
 
     async updateToZeroChangesLeadTime(caller: Actor, planting: CreatedPlanting): Promise<void> {
