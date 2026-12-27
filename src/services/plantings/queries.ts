@@ -92,7 +92,10 @@ const plantings = {
 
   // in id order, so two bulk actions lock the plantings they share in the same order
   getByIdsForUpdate: (count: number): string => `
-    SELECT planting_id, planting_name, current_status, number_sown
+    SELECT planting_id, planting_name, current_status, number_sown, current_planting_year, target_planting_date,
+           (SELECT y.target_planting_date
+              FROM planting_years y
+             WHERE y.planting_year = current_planting_year) AS year_target_planting_date
       FROM plantings
      WHERE planting_id IN (${placeholders(count)})
      ORDER BY planting_id

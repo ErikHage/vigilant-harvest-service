@@ -14,5 +14,9 @@ export default {
       delete: 'DELETE',
       retire: 'RETIRE',
     },
+    // only a bulk action takes these: for one planting, an update does the same
+    bulkOnlyActionTypes: {
+      reschedule: 'RESCHEDULE',
+    },
   },
 };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { dayOfYear, daysBetween, isCalendarDay } from '../../../src/util/local-dates';
+import { addDays, dayOfYear, daysBetween, isCalendarDay } from '../../../src/util/local-dates';
 
 describe('isCalendarDay', () => {
   it.each([
@@ -67,5 +67,29 @@ describe('daysBetween', () => {
 
   it('refuses a string that is not a calendar day', () => {
     expect(() => daysBetween('2026-07-01', '2026-13-01')).toThrow('2026-13-01');
+  });
+});
+
+describe('addDays', () => {
+  it.each([
+    [ '2026-07-01', 0, '2026-07-01', ],
+    [ '2026-05-15', 14, '2026-05-29', ],
+    [ '2026-05-15', -21, '2026-04-24', ],
+    [ '2026-02-28', 1, '2026-03-01', ],
+    [ '2028-02-28', 1, '2028-02-29', ], // a leap year
+    [ '2028-03-01', -1, '2028-02-29', ],
+    [ '1900-02-28', 1, '1900-03-01', ],
+    [ '2000-02-28', 1, '2000-02-29', ],
+    [ '2026-12-31', 1, '2027-01-01', ],
+    [ '2026-01-01', -1, '2025-12-31', ],
+    [ '2026-03-07', 7, '2026-03-14', ], // over the spring clock change
+  ])('%s and %i days is %s', (date, days, expected) => {
+    expect(addDays(date, days)).toBe(expected);
+  });
+
+  it('agrees with daysBetween over four centuries', () => {
+    for (let days = -146097; days <= 146097; days += 97) {
+      expect(daysBetween('2026-03-01', addDays('2026-03-01', days))).toBe(days);
+    }
   });
 });

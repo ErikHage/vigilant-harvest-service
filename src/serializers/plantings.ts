@@ -35,7 +35,7 @@ import {
   TEXT_BYTES
 } from '../validation';
 
-const { actionTypes, } = constants.plantings;
+const { actionTypes, bulkOnlyActionTypes, } = constants.plantings;
 
 // the column sizes: ids are VARCHAR(36), names VARCHAR(255), comments and notes TEXT, counts INT
 const ID = { maxLength: 36, };
@@ -44,6 +44,10 @@ const TEXT = { maxBytes: TEXT_BYTES, };
 // a planting has a number once it is started or planted, and 0 is none
 const PLANTING_COUNT = { min: 1, max: INT_MAX, };
 const COUNT = { min: 0, max: INT_MAX, };
+// a planting stays within its year, so no more could be right
+const SHIFT_WEEKS = { min: -52, max: 52, };
+// a RESCHEDULE's comment follows its dates in the same column
+const RESCHEDULE_TEXT = { maxBytes: TEXT_BYTES - 100, };
 
 const insert = {
   fromRequest: (req: Request): CreatePlantingRequest => {
@@ -86,7 +90,7 @@ const action = {
 };
 
 /** The actions that make sense with the same data for all: a split needs each planting's own names. */
-const bulkActionTypes = [ actionTypes.start, actionTypes.plant, actionTypes.retire, actionTypes.comment, ];
+const bulkActionTypes = [ actionTypes.start, actionTypes.plant, actionTypes.retire, actionTypes.comment, bulkOnlyActionTypes.reschedule, ];
 
 const bulkAction = {
   fromRequest: (req: Request): BulkActionRequest => {
@@ -101,6 +105,7 @@ const bulkAction = {
         transplantDate: requiredLocalDate(body.transplantDate, 'transplantDate'),
         plotId: requiredString(body.plotId, 'plotId', ID),
       } : {}),
+      ...(actionType === bulkOnlyActionTypes.reschedule ? _parseReschedule(body) : {}),
       plantings: _parseBulkPlantings(body, actionType),
     };
   },
@@ -141,6 +146,26 @@ const bulkNumberFields: Record<string, string> = {
   [actionTypes.start]: 'numberSown',
   [actionTypes.plant]: 'numberTransplanted',
 };
+
+function _parseReschedule(body: Record<string, unknown>): Pick<BulkActionRequest, 'comment' | 'targetPlantingDate' | 'shiftWeeks'> {
+  const comment = optionalString(body.comment, 'comment', RESCHEDULE_TEXT) ?? '';
+  const targetPlantingDate = optionalLocalDate(body.targetPlantingDate, 'targetPlantingDate');
+  const shiftWeeks = optionalInteger(body.shiftWeeks, 'shiftWeeks', SHIFT_WEEKS);
+
+  if (targetPlantingDate !== undefined && shiftWeeks !== undefined) {
+    throw new BadRequestError('only one of targetPlantingDate and shiftWeeks is allowed');
+  }
+  if (targetPlantingDate !== undefined) {
+    return { comment, targetPlantingDate, };
+  }
+  if (shiftWeeks === undefined) {
+    throw new BadRequestError('one of targetPlantingDate and shiftWeeks is required');
+  }
+  if (shiftWeeks === 0) {
+    throw new BadRequestError('shiftWeeks must not be 0');
+  }
+  return { comment, shiftWeeks, };
+}
 
 function _parseBulkPlantings(body: Record<string, unknown>, actionType: string): BulkActionPlanting[] {
   const numberField = bulkNumberFields[actionType];

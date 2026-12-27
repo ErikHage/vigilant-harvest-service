@@ -59,6 +59,8 @@ export interface BulkActionRequest {
   sowDate?: string, // YYYY-MM-DD, for START
   transplantDate?: string, // YYYY-MM-DD, for PLANT
   plotId?: string, // for PLANT
+  targetPlantingDate?: string, // YYYY-MM-DD, for RESCHEDULE, or shiftWeeks
+  shiftWeeks?: number, // int, earlier when below 0
   plantings: BulkActionPlanting[],
 }
 
@@ -73,6 +75,9 @@ export interface LockedPlanting {
   name: string,
   currentStatus: string,
   numberSown?: number, // int
+  plantingYear: number, // int
+  targetPlantingDate?: string, // YYYY-MM-DD, its own
+  yearTargetPlantingDate: string, // YYYY-MM-DD, when it's due with none of its own
 }
 
 /** What a bulk action writes to one planting. */
@@ -173,6 +178,9 @@ export interface LockedPlantingRow extends RowDataPacket {
   planting_name: string,
   current_status: string,
   number_sown: number | null, // int
+  current_planting_year: number, // int
+  target_planting_date: string | null,
+  year_target_planting_date: string,
 }
 
 export interface PlantingRow extends RowDataPacket  {

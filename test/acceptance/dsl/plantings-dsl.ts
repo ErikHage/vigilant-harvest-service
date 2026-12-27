@@ -14,7 +14,7 @@ import { World } from './world';
 export interface PlantingsDsl {
   /**
    * `as`, `planting`, the alias, `plant`, optional `year`, made for the spec when omitted, optional
-   * `leadTimeWeeks`, and optional `targetPlantingDate`.
+   * `leadTimeWeeks`, and optional `targetPlantingDate`, or `targetDay`, as MM-DD in its year.
    */
   createPlanting(...args: string[]): Promise<void>,
   /** `as`, `planting`, `status`. */
@@ -124,6 +124,7 @@ export function createPlantingsDsl(world: World, plantings: PlantingsDriver): Pl
         year: optional(),
         leadTimeWeeks: optional().asInteger(),
         targetPlantingDate: optional(),
+        targetDay: optional(),
       });
       const { caller, input, } = await newPlanting(params.as, params.plant, params.year);
 
@@ -132,6 +133,7 @@ export function createPlantingsDsl(world: World, plantings: PlantingsDriver): Pl
         name: fixtureName(params.planting),
         ...(params.leadTimeWeeks === undefined ? {} : { leadTimeWeeks: params.leadTimeWeeks, }),
         ...(params.targetPlantingDate === undefined ? {} : { targetPlantingDate: params.targetPlantingDate, }),
+        ...(params.targetDay === undefined ? {} : { targetPlantingDate: `${input.plantingYear}-${params.targetDay}`, }),
       }));
     },
 

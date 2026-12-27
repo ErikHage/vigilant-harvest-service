@@ -9,7 +9,7 @@ const PATH = '/plantings/bulk-actions';
 const SOW_DATE = '2026-03-01';
 const TRANSPLANT_DATE = '2026-05-20';
 
-export const BULK_ACTION_TYPES = [ 'START', 'PLANT', 'RETIRE', 'COMMENT', ] as const;
+export const BULK_ACTION_TYPES = [ 'START', 'PLANT', 'RETIRE', 'COMMENT', 'RESCHEDULE', ] as const;
 
 export type BulkActionType = (typeof BULK_ACTION_TYPES)[number];
 
@@ -42,11 +42,17 @@ export const BULK_ACTION_PROBLEMS = [
   'a plant of none',
   'a comment with no text',
   'a comment that is blank',
+  'a reschedule to no date',
+  'a reschedule both to a date and by weeks',
+  'a reschedule to something that is not a date',
+  'a shift of no weeks',
+  'a shift of half a week',
+  'a shift of over a year',
 ] as const;
 
 export type BulkActionProblem = (typeof BULK_ACTION_PROBLEMS)[number];
 
-const NOT_A_BULK_ACTION = 'actionType must be one of START, PLANT, RETIRE, COMMENT';
+const NOT_A_BULK_ACTION = 'actionType must be one of START, PLANT, RETIRE, COMMENT, RESCHEDULE';
 
 /** For each problem: a body wrong in that one way, for a CREATED planting, and the reason given. */
 const invalidActions: Record<BulkActionProblem, { body: (plantingId: string) => object, reason: string }> = {
@@ -117,6 +123,31 @@ const invalidActions: Record<BulkActionProblem, { body: (plantingId: string) => 
     body: plantingId => ({ actionType: 'COMMENT', comment: '  ', plantings: [ { plantingId, }, ], }),
     reason: 'comment is required',
   },
+  'a reschedule to no date': {
+    body: plantingId => ({ actionType: 'RESCHEDULE', plantings: [ { plantingId, }, ], }),
+    reason: 'one of targetPlantingDate and shiftWeeks is required',
+  },
+  'a reschedule both to a date and by weeks': {
+    body: plantingId =>
+      ({ actionType: 'RESCHEDULE', targetPlantingDate: TRANSPLANT_DATE, shiftWeeks: 1, plantings: [ { plantingId, }, ], }),
+    reason: 'only one of targetPlantingDate and shiftWeeks is allowed',
+  },
+  'a reschedule to something that is not a date': {
+    body: plantingId => ({ actionType: 'RESCHEDULE', targetPlantingDate: 'in May', plantings: [ { plantingId, }, ], }),
+    reason: 'targetPlantingDate must be a date, as YYYY-MM-DD',
+  },
+  'a shift of no weeks': {
+    body: plantingId => ({ actionType: 'RESCHEDULE', shiftWeeks: 0, plantings: [ { plantingId, }, ], }),
+    reason: 'shiftWeeks must not be 0',
+  },
+  'a shift of half a week': {
+    body: plantingId => ({ actionType: 'RESCHEDULE', shiftWeeks: 0.5, plantings: [ { plantingId, }, ], }),
+    reason: 'shiftWeeks must be an integer',
+  },
+  'a shift of over a year': {
+    body: plantingId => ({ actionType: 'RESCHEDULE', shiftWeeks: -53, plantings: [ { plantingId, }, ], }),
+    reason: 'shiftWeeks must be at least -52',
+  },
 };
 
 export interface BulkPlantingActionsDriver {
@@ -130,6 +161,11 @@ export interface BulkPlantingActionsDriver {
   ): Promise<void>,
   retire(caller: Actor, plantings: CreatedPlanting[], comment?: string): Promise<void>,
   comment(caller: Actor, plantings: CreatedPlanting[], comment: string): Promise<void>,
+  /** `day` as MM-DD, in the plantings' year. */
+  rescheduleTo(caller: Actor, plantings: CreatedPlanting[], day: string, comment?: string): Promise<void>,
+  shift(caller: Actor, plantings: CreatedPlanting[], weeks: number, comment?: string): Promise<void>,
+  /** The days as MM-DD, in the planting's year. */
+  getReportsRescheduled(caller: Actor, planting: CreatedPlanting, days: { from: string, to: string }, comment?: string): Promise<void>,
   startSentTwiceIsDoneOnce(caller: Actor, plantings: CreatedPlanting[]): Promise<void>,
   getReportsPlantedOut(caller: Actor, planting: CreatedPlanting, plot: CreatedPlot, numberTransplanted: number): Promise<void>,
   getReportsLatestHistory(caller: Actor, planting: CreatedPlanting, plantingStatus: string, comment: string): Promise<void>,
@@ -139,7 +175,8 @@ export interface BulkPlantingActionsDriver {
     caller: Actor,
     actionType: BulkActionType,
     plantings: PlantingToActOn[],
-    refusal: Refusal
+    refusal: Refusal,
+    shiftWeeks?: number
   ): Promise<void>,
   actionOnUnknownPlantingIsRejectedAsBadRequest(caller: Actor, plantings: CreatedPlanting[]): Promise<void>,
   plantInUnknownPlotIsRejectedAsBadRequest(caller: Actor, plantings: CreatedPlanting[]): Promise<void>,
@@ -226,6 +263,38 @@ export function createBulkPlantingActionsDriver(client: HttpClient): BulkPlantin
       );
     },
 
+    async rescheduleTo(caller: Actor, plantings: CreatedPlanting[], day: string, comment?: string): Promise<void> {
+      await act(caller, {
+        actionType: 'RESCHEDULE',
+        targetPlantingDate: `${plantings[0]!.plantingYear}-${day}`,
+        comment,
+        plantings: plantings.map(({ plantingId, }) => ({ plantingId, })),
+      }, `rescheduling ${names(plantings)} to ${day}`);
+    },
+
+    async shift(caller: Actor, plantings: CreatedPlanting[], weeks: number, comment?: string): Promise<void> {
+      await act(caller, {
+        actionType: 'RESCHEDULE',
+        shiftWeeks: weeks,
+        comment,
+        plantings: plantings.map(({ plantingId, }) => ({ plantingId, })),
+      }, `shifting ${names(plantings)} by ${weeks} weeks`);
+    },
+
+    async getReportsRescheduled(
+      caller: Actor,
+      planting: CreatedPlanting,
+      { from, to, }: { from: string, to: string },
+      comment?: string
+    ): Promise<void> {
+      const { plantingYear, } = planting;
+      const what = `reading when planting "${planting.name}" was rescheduled to`;
+
+      expectBodyToContain(await get(caller, planting, what), { targetPlantingDate: `${plantingYear}-${to}`, }, what);
+      await this.getReportsLatestHistory(caller, planting, 'COMMENT',
+        `Rescheduled from ${plantingYear}-${from} to ${plantingYear}-${to}${comment === undefined ? '' : `\n${comment}`}`);
+    },
+
     async startSentTwiceIsDoneOnce(caller: Actor, plantings: CreatedPlanting[]): Promise<void> {
       const what = `starting ${names(plantings)} twice at once`;
       const send = (): Promise<ApiResponse> => as(caller).post(PATH, {
@@ -290,12 +359,15 @@ export function createBulkPlantingActionsDriver(client: HttpClient): BulkPlantin
       caller: Actor,
       actionType: BulkActionType,
       plantings: PlantingToActOn[],
-      { blamed, because, }: Refusal
+      { blamed, because, }: Refusal,
+      shiftWeeks = 1
     ): Promise<void> {
       const what = `${actionType} of ${names(plantings.map(({ planting, }) => planting))}`;
       const response = await rejected(caller, plantings.map(({ planting, }) => planting), {
         actionType,
-        // each action's own data is good; START and PLANT read a date and a number, and PLANT a plot
+        // each action's own data is good; START and PLANT read a date and a number, PLANT a plot, and
+        // RESCHEDULE the weeks
+        shiftWeeks,
         sowDate: SOW_DATE,
         transplantDate: TRANSPLANT_DATE,
         plotId: await anyPlotId(caller, what),

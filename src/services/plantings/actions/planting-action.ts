@@ -12,12 +12,14 @@ allowedLifecycleTransitions.set(constants.plantings.statuses.created, [
   constants.plantings.actionTypes.start,
   constants.plantings.actionTypes.plant,
   constants.plantings.actionTypes.delete,
+  constants.plantings.bulkOnlyActionTypes.reschedule,
 ]);
 allowedLifecycleTransitions.set(constants.plantings.statuses.started, [
   constants.plantings.actionTypes.comment,
   constants.plantings.actionTypes.plant,
   constants.plantings.actionTypes.split,
   constants.plantings.actionTypes.retire,
+  constants.plantings.bulkOnlyActionTypes.reschedule,
 ]);
 allowedLifecycleTransitions.set(constants.plantings.statuses.planted, [
   constants.plantings.actionTypes.comment,

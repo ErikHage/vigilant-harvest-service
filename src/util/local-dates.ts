@@ -70,6 +70,29 @@ function dayNumber(date: string): number {
   return era * 146097 + dayOfEra - 719468;
 }
 
+/** The local date of a day number, the inverse of dayNumber: Howard Hinnant's civil_from_days. */
+function dateOf(number: number): string {
+  const shifted = number + 719468;
+  const era = Math.floor(shifted / 146097);
+  const dayOfEra = shifted - era * 146097;
+  const yearOfEra = Math.floor(
+    (dayOfEra - Math.floor(dayOfEra / 1460) + Math.floor(dayOfEra / 36524) - Math.floor(dayOfEra / 146096)) / 365
+  );
+  const dayOfMarchYear = dayOfEra - (365 * yearOfEra + Math.floor(yearOfEra / 4) - Math.floor(yearOfEra / 100));
+  const marchMonth = Math.floor((5 * dayOfMarchYear + 2) / 153);
+  const day = dayOfMarchYear - Math.floor((153 * marchMonth + 2) / 5) + 1;
+  const month = marchMonth < 10 ? marchMonth + 3 : marchMonth - 9;
+  const year = yearOfEra + era * 400 + (month <= 2 ? 1 : 0);
+  const padded = (value: number, length: number): string => String(value).padStart(length, '0');
+
+  return `${padded(year, 4)}-${padded(month, 2)}-${padded(day, 2)}`;
+}
+
+/** The date `days` calendar days after `date`, or before it when below 0. */
+export function addDays(date: string, days: number): string {
+  return dateOf(dayNumber(date) + days);
+}
+
 /** Calendar days from one date to another: 1 from today to tomorrow, -1 back again. */
 export function daysBetween(from: string, to: string): number {
   return dayNumber(to) - dayNumber(from);

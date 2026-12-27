@@ -79,6 +79,46 @@ describe('bulk planting actions', () => {
     await plantings.checkStatus('as: gardener', 'planting: row-two', 'status: STARTED');
   });
 
+  // a test's year is planted out on May 15, the day of a planting with none of its own
+  it('reschedules plantings to one day', async () => {
+    await plantings.createPlanting('as: gardener', 'planting: early', 'plant: tomato', 'targetDay: 05-01');
+    await plantings.start('as: gardener', 'planting: early', 'numberSown: 6');
+
+    await bulkActions.rescheduleTo('as: gardener', 'day: 06-10', 'comment: cold spring', 'planting: early', 'planting: row-one');
+
+    await bulkActions.checkRescheduled('as: gardener', 'planting: early', 'from: 05-01', 'to: 06-10', 'comment: cold spring');
+    await plantings.checkStatus('as: gardener', 'planting: early', 'status: STARTED');
+    await bulkActions.checkRescheduled('as: gardener', 'planting: row-one', 'from: 05-15', 'to: 06-10', 'comment: cold spring');
+    await plantings.checkStatus('as: gardener', 'planting: row-one', 'status: CREATED');
+  });
+
+  it('shifts plantings by weeks, each from its own day, or its year\'s', async () => {
+    await plantings.createPlanting('as: gardener', 'planting: early', 'plant: tomato', 'targetDay: 04-24');
+
+    await bulkActions.shift('as: gardener', 'weeks: 2', 'planting: early', 'planting: row-one');
+    await bulkActions.checkRescheduled('as: gardener', 'planting: early', 'from: 04-24', 'to: 05-08');
+    await bulkActions.checkRescheduled('as: gardener', 'planting: row-one', 'from: 05-15', 'to: 05-29');
+
+    await bulkActions.shift('as: gardener', 'weeks: -3', 'planting: early', 'planting: row-one');
+    await bulkActions.checkRescheduled('as: gardener', 'planting: early', 'from: 05-08', 'to: 04-17');
+    await bulkActions.checkRescheduled('as: gardener', 'planting: row-one', 'from: 05-29', 'to: 05-08');
+  });
+
+  it('reschedules nothing when a planting is in the ground', async () => {
+    await plantings.plant('as: gardener', 'planting: row-two', 'plot: north-bed', 'numberTransplanted: 4');
+
+    await bulkActions.checkRejected('as: gardener', 'action: RESCHEDULE', 'because: is PLANTED', 'blames: row-two',
+      'planting: row-one', 'planting: row-two');
+  });
+
+  // the plan counts days within its own year
+  it('reschedules nothing when a planting would leave its year', async () => {
+    await plantings.createPlanting('as: gardener', 'planting: late', 'plant: tomato', 'targetDay: 12-20');
+
+    await bulkActions.checkRejected('as: gardener', 'action: RESCHEDULE', 'because: would be due on', 'blames: late',
+      'weeks: 2', 'planting: row-one', 'planting: late');
+  });
+
   it('changes nothing when one status does not allow the action, and names each that does not', async () => {
     await plantings.createPlanting('as: gardener', 'planting: row-three', 'plant: tomato');
     await plantings.start('as: gardener', 'planting: row-two', 'numberSown: 12');
@@ -142,6 +182,12 @@ describe('bulk planting actions', () => {
     'a plant of none',
     'a comment with no text',
     'a comment that is blank',
+    'a reschedule to no date',
+    'a reschedule both to a date and by weeks',
+    'a reschedule to something that is not a date',
+    'a shift of no weeks',
+    'a shift of half a week',
+    'a shift of over a year',
   ])('rejects %s', async problem => {
     await bulkActions.checkInvalidActionIsRejected('as: gardener', 'planting: row-one', `problem: ${problem}`);
   });

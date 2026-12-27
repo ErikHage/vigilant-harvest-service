@@ -21,6 +21,15 @@ export interface BulkPlantingActionsDsl {
   retire(...args: string[]): Promise<void>,
   /** `as`, `comment`, and each `planting`. */
   comment(...args: string[]): Promise<void>,
+  /** `as`, `day`, as MM-DD in the plantings' year, optional `comment`, and each `planting`. */
+  rescheduleTo(...args: string[]): Promise<void>,
+  /** `as`, `weeks`, earlier when below 0, optional `comment`, and each `planting`. */
+  shift(...args: string[]): Promise<void>,
+  /**
+   * `as`, `planting`, `from`, `to`, days as MM-DD in its year, optional `comment`. Asserts it is due on
+   * `to`, and that its history says so.
+   */
+  checkRescheduled(...args: string[]): Promise<void>,
   /** `as`, and each `planting`, CREATED. Sends one start twice at once: one is done, and the other rejected. */
   checkStartedOnceWhenSentTwice(...args: string[]): Promise<void>,
   /** `as`, `planting`, `plot`, `numberTransplanted`. Asserts it is PLANTED there, with that number. */
@@ -31,7 +40,8 @@ export interface BulkPlantingActionsDsl {
   checkYearHoldsOnly(...args: string[]): Promise<void>,
   /**
    * `as`, `action`, `because`, what the reason says of each planting in `blames` (comma-separated),
-   * and for each planting `planting` and optional `number`. Asserts the reason names those in
+   * optional `weeks`, for a RESCHEDULE, 1 when omitted, and for each planting `planting` and optional
+   * `number`. Asserts the reason names those in
    * `blames` and no others, and that no planting changed.
    */
   checkRejected(...args: string[]): Promise<void>,
@@ -96,6 +106,29 @@ export function createBulkPlantingActionsDsl(world: World, bulkActions: BulkPlan
       await bulkActions.comment(await world.actorFor(params.as), named(params.plantings), params.comment);
     },
 
+    async rescheduleTo(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { as: actor(), day: required(), comment: optional(), plantings: plantings(), });
+
+      await bulkActions.rescheduleTo(await world.actorFor(params.as), named(params.plantings), params.day, params.comment);
+    },
+
+    async shift(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { as: actor(), weeks: required().asInteger(), comment: optional(), plantings: plantings(), });
+
+      await bulkActions.shift(await world.actorFor(params.as), named(params.plantings), params.weeks, params.comment);
+    },
+
+    async checkRescheduled(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { as: actor(), planting: alias(), from: required(), to: required(), comment: optional(), });
+
+      await bulkActions.getReportsRescheduled(
+        await world.actorFor(params.as),
+        world.plantingNamed(params.planting),
+        { from: params.from, to: params.to, },
+        params.comment
+      );
+    },
+
     async checkStartedOnceWhenSentTwice(...args: string[]): Promise<void> {
       const params = parseDslArgs(args, { as: actor(), plantings: plantings(), });
 
@@ -141,6 +174,7 @@ export function createBulkPlantingActionsDsl(world: World, bulkActions: BulkPlan
         action: required().allowedValues(...BULK_ACTION_TYPES),
         because: required(),
         blames: required().multiple({ separator: ',', }),
+        weeks: optional().asInteger(),
         plantings: group({ planting: alias(), number: optional().asInteger(), }).identifiedBy('planting').atLeastOne(),
       });
 
@@ -148,7 +182,8 @@ export function createBulkPlantingActionsDsl(world: World, bulkActions: BulkPlan
         await world.actorFor(params.as),
         params.action,
         params.plantings.map(({ planting, number, }) => ({ planting: world.plantingNamed(planting), number, })),
-        { blamed: params.blames.map(blamed => world.plantingNamed(blamed)), because: params.because, }
+        { blamed: params.blames.map(blamed => world.plantingNamed(blamed)), because: params.because, },
+        params.weeks
       );
     },
 

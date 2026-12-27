@@ -1,9 +1,10 @@
 import actions from './actions/planting-action';
 import constants from '../../util/constants';
+import { addDays } from '../../util/local-dates';
 import { ValidationError } from '../../errors/common';
 import { BulkActionRequest, LockedPlanting, PlantingChange, PlantingUpdate } from './types';
 
-const { actionTypes, statuses, } = constants.plantings;
+const { actionTypes, bulkOnlyActionTypes, statuses, } = constants.plantings;
 
 /** The history status of a comment, which leaves the planting's own status alone. */
 const COMMENT_HISTORY_STATUS = 'COMMENT';
@@ -15,12 +16,15 @@ const COMMENT_HISTORY_STATUS = 'COMMENT';
  * A planting always has a number once it is started or planted, so START needs each one's, and
  * PLANT plants all that were sown. It takes a number only for a planting with none recorded, and a
  * recorded 0 is none.
+ *
+ * RESCHEDULE moves each planting's target planting date, to one day or by weeks, within its year: the
+ * plan counts days in the year it is for.
  */
 export function planBulkAction(request: BulkActionRequest, plantings: LockedPlanting[]): PlantingChange[] {
   const sentNumbers = new Map(request.plantings.map(({ plantingId, number, }) => [ plantingId, number, ]));
 
   const problems = plantings
-    .map(planting => ({ planting, problem: problemWith(request.actionType, planting, sentNumbers.get(planting.plantingId)), }))
+    .map(planting => ({ planting, problem: problemWith(request, planting, sentNumbers.get(planting.plantingId)), }))
     .filter(({ problem, }) => problem !== undefined)
     .map(({ planting, problem, }) => `"${planting.name}" ${problem}`);
 
@@ -31,12 +35,14 @@ export function planBulkAction(request: BulkActionRequest, plantings: LockedPlan
   return plantings.map(planting => ({
     plantingId: planting.plantingId,
     update: updateFor(request, planting, sentNumbers.get(planting.plantingId)),
-    comment: request.comment,
+    comment: commentFor(request, planting),
     historyStatus: historyStatusFor(request.actionType),
   }));
 }
 
-function problemWith(actionType: string, planting: LockedPlanting, sentNumber: number | undefined): string | undefined {
+function problemWith(request: BulkActionRequest, planting: LockedPlanting, sentNumber: number | undefined): string | undefined {
+  const { actionType, } = request;
+
   if (!actions.allowedLifecycleTransitions.get(planting.currentStatus)?.includes(actionType)) {
     return `is ${planting.currentStatus}`;
   }
@@ -51,7 +57,34 @@ function problemWith(actionType: string, planting: LockedPlanting, sentNumber: n
       return `has ${planting.numberSown} sown, not ${sentNumber}`;
     }
   }
+  if (actionType === bulkOnlyActionTypes.reschedule) {
+    const target = newTargetOf(request, planting);
+
+    if (Number(target.split('-')[0]) !== planting.plantingYear) {
+      return `would be due on ${target}, outside its year, ${planting.plantingYear}`;
+    }
+  }
   return undefined;
+}
+
+/** When a planting is due in the ground: its own target, or its year's. */
+function targetOf(planting: LockedPlanting): string {
+  return planting.targetPlantingDate ?? planting.yearTargetPlantingDate;
+}
+
+/** When a RESCHEDULE makes it due: on the date sent, or the weeks sent from when it was. */
+function newTargetOf(request: BulkActionRequest, planting: LockedPlanting): string {
+  return request.targetPlantingDate ?? addDays(targetOf(planting), 7 * request.shiftWeeks!);
+}
+
+/** The history's comment: the one sent, after the old and new dates of a RESCHEDULE. */
+function commentFor(request: BulkActionRequest, planting: LockedPlanting): string {
+  if (request.actionType !== bulkOnlyActionTypes.reschedule) {
+    return request.comment;
+  }
+  const moved = `Rescheduled from ${targetOf(planting)} to ${newTargetOf(request, planting)}`;
+
+  return request.comment === '' ? moved : `${moved}\n${request.comment}`;
 }
 
 /** The planting's new values, or undefined for an action that only adds to its history. */
@@ -68,6 +101,8 @@ function updateFor(request: BulkActionRequest, planting: LockedPlanting, sentNum
       };
     case actionTypes.retire:
       return { status: statuses.retired, };
+    case bulkOnlyActionTypes.reschedule:
+      return { status: planting.currentStatus, targetPlantingDate: newTargetOf(request, planting), };
     default:
       return undefined;
   }

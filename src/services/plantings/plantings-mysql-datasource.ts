@@ -107,6 +107,9 @@ async function lockPlantings(transaction: Transaction, plantingIds: string[]): P
     name: row.planting_name,
     currentStatus: row.current_status,
     numberSown: row.number_sown ?? undefined,
+    plantingYear: row.current_planting_year,
+    targetPlantingDate: row.target_planting_date ?? undefined,
+    yearTargetPlantingDate: row.year_target_planting_date,
   }));
 }
 
