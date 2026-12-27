@@ -15,6 +15,8 @@ function toPlanningInstanceResponse(instance: PlanningInstance): PlanningInstanc
     plantingName: instance.plantingName,
     plantId: instance.plantId,
     plantName: instance.plantName,
+    currentStatus: instance.currentStatus,
+    numberSown: instance.numberSown,
     plannedActionDay: instance.plannedActionDay,
     daysUntilAction: instance.daysUntilAction,
   };

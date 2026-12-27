@@ -99,6 +99,7 @@ const plantings = {
         currentStatus: row.current_status,
         targetPlantingDate: row.target_planting_date ?? undefined,
         leadTimeDays: row.lead_time_weeks ? row.lead_time_weeks * 7 : undefined,
+        numberSown: row.number_sown ?? undefined,
       };
     },
   },

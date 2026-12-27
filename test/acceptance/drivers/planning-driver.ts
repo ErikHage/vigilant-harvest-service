@@ -5,10 +5,22 @@ import { PLANNING_TODAY } from '../support/fixtures';
 import { CreatedPlanting } from '../support/resources';
 import { status } from '../support/status-codes';
 
+interface PlannedPlanting {
+  plantingId: string,
+  currentStatus: string,
+  numberSown?: number | null,
+}
+
 interface PlanningBody {
   currentDay: number,
-  toStart: { plantings: { plantingId: string }[] },
-  toPlant: { plantings: { plantingId: string }[] },
+  toStart: { plantings: PlannedPlanting[] },
+  toPlant: { plantings: PlannedPlanting[] },
+}
+
+/** What the plan says of a planting besides its days. No `numberSown` means none is recorded. */
+export interface ExpectedInPlan {
+  currentStatus: string,
+  numberSown: number | undefined,
 }
 
 /** Ways the today a plan is made for can be wrong. Each is a test of its own. */
@@ -37,6 +49,7 @@ function planPath(plantingYear: number | string, today: string = PLANNING_TODAY)
 export interface PlanningDriver {
   toStartIncludes(caller: Actor, planting: CreatedPlanting): Promise<void>,
   toPlantIncludes(caller: Actor, planting: CreatedPlanting): Promise<void>,
+  planShows(caller: Actor, planting: CreatedPlanting, expected: ExpectedInPlan): Promise<void>,
   getIsNotFoundFor(caller: Actor): Promise<void>,
   getForNonNumericYearIsRejectedAsBadRequest(caller: Actor): Promise<void>,
   currentDayIs(caller: Actor, plantingYear: number, today: string, day: number): Promise<void>,
@@ -69,6 +82,18 @@ export function createPlanningDriver(client: HttpClient): PlanningDriver {
       const { toPlant, } = response.body as PlanningBody;
 
       expectThat(toPlant.plantings.some(each => each.plantingId === planting.plantingId), 'the planting to plant', response, what);
+    },
+
+    async planShows(caller: Actor, planting: CreatedPlanting, expected: ExpectedInPlan): Promise<void> {
+      const what = `reading "${planting.name}" from the plan`;
+      const response = await plan(caller, planting, what);
+      const { toStart, toPlant, } = response.body as PlanningBody;
+      const planned = [ ...toStart.plantings, ...toPlant.plantings, ].find(each => each.plantingId === planting.plantingId);
+
+      expectThat(planned !== undefined, 'the planting in the plan', response, what);
+      expectThat(planned?.currentStatus === expected.currentStatus, `currentStatus ${expected.currentStatus}`, response, what);
+      expectThat((planned?.numberSown ?? undefined) === expected.numberSown,
+        `numberSown ${expected.numberSown ?? 'none'}`, response, what);
     },
 
     async getIsNotFoundFor(caller: Actor): Promise<void> {

@@ -52,6 +52,8 @@ export function getDirectSowPlanningItems(plantings: PlanningPlanting[], default
         plantingName: planting.plantingName,
         plantId: planting.plantId,
         plantName: planting.plantName,
+        currentStatus: planting.currentStatus,
+        numberSown: planting.numberSown,
         plannedActionDay: targetPlantingDay,
         daysUntilAction,
       }
@@ -71,6 +73,8 @@ export function getIndoorSowPlanningItems(plantings: PlanningPlanting[], default
         plantingName: planting.plantingName,
         plantId: planting.plantId,
         plantName: planting.plantName,
+        currentStatus: planting.currentStatus,
+        numberSown: planting.numberSown,
         plannedActionDay,
         daysUntilAction,
       }
@@ -91,6 +95,8 @@ async function getPropagationStageItems(plantingYear: PlantingYear, defaultTarge
         plantingName: planting.plantingName,
         plantId: planting.plantId,
         plantName: planting.plantName,
+        currentStatus: planting.currentStatus,
+        numberSown: planting.numberSown,
         plannedActionDay: targetPlantingDay,
         daysUntilAction: targetPlantingDay - currentDay,
       };

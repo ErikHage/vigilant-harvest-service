@@ -29,6 +29,19 @@ describe('planning', () => {
     await planning.checkToPlant('as: gardener', 'planting: indoors');
   });
 
+  // what a client needs to know which actions a planned planting allows
+  it('plans each planting with its status and the number sown', async () => {
+    await plants.createPlant('as: gardener', 'plant: tomato');
+    await plantings.createPlanting('as: gardener', 'planting: indoors', 'plant: tomato', 'leadTimeWeeks: 6');
+    await plantings.createPlanting('as: gardener', 'planting: direct', 'plant: tomato');
+    await plantings.createPlanting('as: gardener', 'planting: started', 'plant: tomato', 'leadTimeWeeks: 6');
+    await plantings.start('as: gardener', 'planting: started', 'numberSown: 4');
+
+    await planning.checkPlanned('as: gardener', 'planting: indoors', 'status: CREATED', 'numberSown: none');
+    await planning.checkPlanned('as: gardener', 'planting: direct', 'status: CREATED', 'numberSown: none');
+    await planning.checkPlanned('as: gardener', 'planting: started', 'status: STARTED', 'numberSown: 4');
+  });
+
   it('finds no plan for a year that was never created', async () => {
     await planning.checkUnknownYearIsNotFound('as: gardener');
   });

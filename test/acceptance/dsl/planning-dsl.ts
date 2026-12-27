@@ -9,6 +9,8 @@ export interface PlanningDsl {
   checkToStart(...args: string[]): Promise<void>,
   /** `as`, `planting`. Asserts it is due to be planted, in its year's plan. */
   checkToPlant(...args: string[]): Promise<void>,
+  /** `as`, `planting`, `status`, `numberSown`: a count, or `none`. Asserts them in its year's plan, in either list. */
+  checkPlanned(...args: string[]): Promise<void>,
   /** `as`. */
   checkUnknownYearIsNotFound(...args: string[]): Promise<void>,
   /** `as`. */
@@ -31,6 +33,15 @@ export function createPlanningDsl(world: World, planning: PlanningDriver): Plann
       const params = parseDslArgs(args, { as: actor(), planting: alias(), });
 
       await planning.toPlantIncludes(await world.actorFor(params.as), world.plantingNamed(params.planting));
+    },
+
+    async checkPlanned(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { as: actor(), planting: alias(), status: required(), numberSown: required(), });
+
+      await planning.planShows(await world.actorFor(params.as), world.plantingNamed(params.planting), {
+        currentStatus: params.status,
+        numberSown: params.numberSown === 'none' ? undefined : Number(params.numberSown),
+      });
     },
 
     async checkUnknownYearIsNotFound(...args: string[]): Promise<void> {

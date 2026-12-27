@@ -13,6 +13,7 @@ export interface PlanningPlanting {
   currentStatus: string,
   targetPlantingDate?: string,
   leadTimeDays?: number, // int
+  numberSown?: number, // int
 }
 
 export interface PlanningPlantingRow extends RowDataPacket {
@@ -30,6 +31,8 @@ export interface PlanningInstance {
   plantingName: string,
   plantId: string,
   plantName: string,
+  currentStatus: string,
+  numberSown?: number, // int
   plannedActionDay?: number, // int (day of year)
   daysUntilAction?: number, // int
 }
@@ -53,6 +56,8 @@ export interface PlanningInstanceResponse {
   plantingName: string,
   plantId: string,
   plantName: string,
+  currentStatus: string,
+  numberSown?: number, // int
   plannedActionDay?: number, // int (day of year)
   daysUntilAction?: number, // int
 }
