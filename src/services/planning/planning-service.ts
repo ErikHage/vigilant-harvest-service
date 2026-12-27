@@ -11,18 +11,20 @@ async function getPlanningDetailsForYear({ plantingYear: year, today, }: Plannin
     const currentDay = dayOfYear(today);
     const plantingYear = await plantingYearsMysqlDatasource.getPlantingYear(year);
     const targetPlantingDay = dayOfYear(plantingYear.targetPlantingDate);
+    const lastFrostDay = dayOfYear(plantingYear.lastFrostDate);
 
     const createdStatusPlantings: PlanningPlanting[] = await plantingsMysqlDatasource.getPlanningPlantings(
       plantingYear.plantingYear,
       constants.plantings.statuses.created);
 
-    const directSowPlanningInstances = getDirectSowPlanningItems(createdStatusPlantings, targetPlantingDay, currentDay);
-    const indoorSowPlanningInstances = getIndoorSowPlanningItems(createdStatusPlantings, targetPlantingDay, currentDay);
-    const startedInstances = await getPropagationStageItems(plantingYear, targetPlantingDay, currentDay);
+    const directSowPlanningInstances = getDirectSowPlanningItems(createdStatusPlantings, targetPlantingDay, currentDay, lastFrostDay);
+    const indoorSowPlanningInstances = getIndoorSowPlanningItems(createdStatusPlantings, targetPlantingDay, currentDay, lastFrostDay);
+    const startedInstances = await getPropagationStageItems(plantingYear, targetPlantingDay, currentDay, lastFrostDay);
 
     return {
       plantingYear: year,
       targetPlantingDay,
+      lastFrostDay,
       currentDay,
       toStart: {
         plantings: indoorSowPlanningInstances
@@ -40,7 +42,7 @@ async function getPlanningDetailsForYear({ plantingYear: year, today, }: Plannin
   }
 }
 
-export function getDirectSowPlanningItems(plantings: PlanningPlanting[], defaultTargetPlantingDay: number, currentDay: number): PlanningInstance[] {
+export function getDirectSowPlanningItems(plantings: PlanningPlanting[], defaultTargetPlantingDay: number, currentDay: number, lastFrostDay: number): PlanningInstance[] {
   return plantings
     .filter(hasNoLeadTime)
     .map(planting => {
@@ -56,11 +58,13 @@ export function getDirectSowPlanningItems(plantings: PlanningPlanting[], default
         numberSown: planting.numberSown,
         plannedActionDay: targetPlantingDay,
         daysUntilAction,
+        plantingDay: targetPlantingDay,
+        frostRisk: isAtRiskOfFrost(planting, targetPlantingDay, lastFrostDay),
       }
     });
 }
 
-export function getIndoorSowPlanningItems(plantings: PlanningPlanting[], defaultTargetPlantingDay: number, currentDay: number): PlanningInstance[] {
+export function getIndoorSowPlanningItems(plantings: PlanningPlanting[], defaultTargetPlantingDay: number, currentDay: number, lastFrostDay: number): PlanningInstance[] {
    return plantings
     .filter(hasDefinedLeadTime)
     .map(planting => {
@@ -77,11 +81,13 @@ export function getIndoorSowPlanningItems(plantings: PlanningPlanting[], default
         numberSown: planting.numberSown,
         plannedActionDay,
         daysUntilAction,
+        plantingDay: targetPlantingDay,
+        frostRisk: isAtRiskOfFrost(planting, targetPlantingDay, lastFrostDay),
       }
     });
 }
 
-async function getPropagationStageItems(plantingYear: PlantingYear, defaultTargetPlantingDay: number, currentDay: number): Promise<PlanningInstance[]> {
+async function getPropagationStageItems(plantingYear: PlantingYear, defaultTargetPlantingDay: number, currentDay: number, lastFrostDay: number): Promise<PlanningInstance[]> {
   const plantings: PlanningPlanting[] = await plantingsMysqlDatasource.getPlanningPlantings(
     plantingYear.plantingYear,
     constants.plantings.statuses.started);
@@ -99,6 +105,8 @@ async function getPropagationStageItems(plantingYear: PlantingYear, defaultTarge
         numberSown: planting.numberSown,
         plannedActionDay: targetPlantingDay,
         daysUntilAction: targetPlantingDay - currentDay,
+        plantingDay: targetPlantingDay,
+        frostRisk: isAtRiskOfFrost(planting, targetPlantingDay, lastFrostDay),
       };
     });
 }
@@ -118,6 +126,13 @@ function sortByDaysUntilAction(a: PlanningInstance, b: PlanningInstance) {
 /** The day of the year a planting is due in the ground: its own target, or the year's. */
 export function targetDayOf(planting: PlanningPlanting, defaultTargetPlantingDay: number): number {
   return planting.targetPlantingDate ? dayOfYear(planting.targetPlantingDate) : defaultTargetPlantingDay;
+}
+
+/** Whether a planting is due in the ground before the year's last frost, and its plant isn't tagged to take it. */
+export function isAtRiskOfFrost(planting: PlanningPlanting, plantingDay: number, lastFrostDay: number): boolean {
+  const coldTolerant = constants.plants.coldTolerantTag.toLowerCase();
+
+  return plantingDay < lastFrostDay && !planting.plantTags.some(tag => tag.trim().toLowerCase() === coldTolerant);
 }
 
 function hasNoLeadTime(planting: PlanningPlanting) {

@@ -10,7 +10,8 @@ const NO_SUCH_SUBCATEGORY = 999999;
 export interface PlantsDsl {
   /**
    * `as`, `plant`, the alias. Optional `subcategory`, which is made for the
-   * spec when omitted; `details: every field`; `defaultHarvestType`, by name.
+   * spec when omitted; `details: every field`; `defaultHarvestType`, by name; `tags`,
+   * comma-separated.
    */
   createPlant(...args: string[]): Promise<void>,
   /** `as`, `plant`. Asserts every detail it was created with came back. */
@@ -72,6 +73,7 @@ export function createPlantsDsl(world: World, plants: PlantsDriver): PlantsDsl {
         subcategory: optional(),
         details: optional().allowedValues('every field'),
         defaultHarvestType: optional(),
+        tags: optional().multiple({ separator: ',', }),
       });
       const caller = await world.actorFor(params.as);
       const subcategory = await world.subcategoryFor(caller, params.subcategory);
@@ -87,6 +89,7 @@ export function createPlantsDsl(world: World, plants: PlantsDriver): PlantsDsl {
       const input = aPlant(subcategory.subcategoryId, {
         friendlyName: fixtureName(params.plant),
         ...details,
+        ...(params.tags.length === 0 ? {} : { tags: params.tags, }),
         ...(harvesting === undefined ? {} : { harvesting, }),
       });
 

@@ -42,6 +42,35 @@ describe('planning', () => {
     await planning.checkPlanned('as: gardener', 'planting: started', 'status: STARTED', 'numberSown: 4');
   });
 
+  // a test's year has its last frost on May 1 and is planted out on May 15
+  it('warns of frost for a planting due in the ground before the last one', async () => {
+    await plants.createPlant('as: gardener', 'plant: tomato');
+    await plantings.createPlanting('as: gardener', 'planting: indoors', 'plant: tomato', 'leadTimeWeeks: 6', 'targetDay: 04-30');
+    await plantings.createPlanting('as: gardener', 'planting: direct', 'plant: tomato', 'targetDay: 04-30');
+    await plantings.createPlanting('as: gardener', 'planting: started', 'plant: tomato', 'leadTimeWeeks: 6', 'targetDay: 04-30');
+    await plantings.start('as: gardener', 'planting: started', 'numberSown: 4');
+
+    await planning.checkFrostRisk('as: gardener', 'planting: indoors', 'plantingDay: 04-30', 'expect: at risk');
+    await planning.checkFrostRisk('as: gardener', 'planting: direct', 'plantingDay: 04-30', 'expect: at risk');
+    await planning.checkFrostRisk('as: gardener', 'planting: started', 'plantingDay: 04-30', 'expect: at risk');
+  });
+
+  it('gives no frost warning from the day of the last frost on', async () => {
+    await plants.createPlant('as: gardener', 'plant: tomato');
+    await plantings.createPlanting('as: gardener', 'planting: on-the-day', 'plant: tomato', 'leadTimeWeeks: 6', 'targetDay: 05-01');
+    await plantings.createPlanting('as: gardener', 'planting: with-the-year', 'plant: tomato', 'leadTimeWeeks: 6');
+
+    await planning.checkFrostRisk('as: gardener', 'planting: on-the-day', 'plantingDay: 05-01', 'expect: not at risk');
+    await planning.checkFrostRisk('as: gardener', 'planting: with-the-year', 'plantingDay: 05-15', 'expect: not at risk');
+  });
+
+  it('gives no frost warning for a plant tagged Cold Tolerant', async () => {
+    await plants.createPlant('as: gardener', 'plant: kale', 'tags: Heirloom, Cold Tolerant');
+    await plantings.createPlanting('as: gardener', 'planting: early', 'plant: kale', 'targetDay: 04-01');
+
+    await planning.checkFrostRisk('as: gardener', 'planting: early', 'plantingDay: 04-01', 'expect: not at risk');
+  });
+
   it('finds no plan for a year that was never created', async () => {
     await planning.checkUnknownYearIsNotFound('as: gardener');
   });

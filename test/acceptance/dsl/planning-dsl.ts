@@ -1,6 +1,6 @@
 import { parseDslArgs, required } from '@feral-auth/ts-simple-dsl';
 
-import { actor, alias } from './params';
+import { actor, alias, outcome } from './params';
 import { PLANNING_TODAY_PROBLEMS, PlanningDriver } from '../drivers/planning-driver';
 import { World } from './world';
 
@@ -11,6 +11,11 @@ export interface PlanningDsl {
   checkToPlant(...args: string[]): Promise<void>,
   /** `as`, `planting`, `status`, `numberSown`: a count, or `none`. Asserts them in its year's plan, in either list. */
   checkPlanned(...args: string[]): Promise<void>,
+  /**
+   * `as`, `planting`, `plantingDay`, as MM-DD in its year, `expect`: `at risk` or `not at risk`. Asserts
+   * what its year's plan says of frost, in either list, and that the plan has the year's last frost.
+   */
+  checkFrostRisk(...args: string[]): Promise<void>,
   /** `as`. */
   checkUnknownYearIsNotFound(...args: string[]): Promise<void>,
   /** `as`. */
@@ -42,6 +47,23 @@ export function createPlanningDsl(world: World, planning: PlanningDriver): Plann
         currentStatus: params.status,
         numberSown: params.numberSown === 'none' ? undefined : Number(params.numberSown),
       });
+    },
+
+    async checkFrostRisk(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, {
+        as: actor(),
+        planting: alias(),
+        plantingDay: required(),
+        expect: outcome('at risk', 'not at risk'),
+      });
+      const caller = await world.actorFor(params.as);
+      const planting = world.plantingNamed(params.planting);
+
+      if (params.expect === 'at risk') {
+        await planning.planWarnsOfFrost(caller, planting, params.plantingDay);
+      } else {
+        await planning.planGivesNoFrostWarning(caller, planting, params.plantingDay);
+      }
     },
 
     async checkUnknownYearIsNotFound(...args: string[]): Promise<void> {

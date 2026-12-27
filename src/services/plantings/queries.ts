@@ -131,6 +131,7 @@ const plantings = {
                                 p.planting_name,
                                 pl.plant_id,
                                 pl.friendly_name as plant_name,
+                                pl.tags AS plant_tags,
                                 p.current_status,
                                 p.target_planting_date,
                                 p.lead_time_weeks,

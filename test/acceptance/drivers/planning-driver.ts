@@ -9,9 +9,12 @@ interface PlannedPlanting {
   plantingId: string,
   currentStatus: string,
   numberSown?: number | null,
+  plantingDay: number,
+  frostRisk: boolean,
 }
 
 interface PlanningBody {
+  lastFrostDay: number,
   currentDay: number,
   toStart: { plantings: PlannedPlanting[] },
   toPlant: { plantings: PlannedPlanting[] },
@@ -41,6 +44,14 @@ const invalidTodays: Record<PlanningTodayProblem, { query: string, reason: strin
   'a today that does not exist': { query: '?today=2026-04-31', reason: 'today must be a date, as YYYY-MM-DD', },
 };
 
+/** The last frost of a year made for a spec, as fixtures' aPlantingYear has it. */
+const LAST_FROST = '05-01';
+
+/** The number of a day, as MM-DD, in its year. */
+function dayNumberIn(year: number, day: string): number {
+  return (Date.parse(`${year}-${day}T00:00:00Z`) - Date.parse(`${year}-01-01T00:00:00Z`)) / 86400000 + 1;
+}
+
 /** The plan of a year, for the user's today. */
 function planPath(plantingYear: number | string, today: string = PLANNING_TODAY): string {
   return `/planning/${plantingYear}?today=${encodeURIComponent(today)}`;
@@ -50,6 +61,9 @@ export interface PlanningDriver {
   toStartIncludes(caller: Actor, planting: CreatedPlanting): Promise<void>,
   toPlantIncludes(caller: Actor, planting: CreatedPlanting): Promise<void>,
   planShows(caller: Actor, planting: CreatedPlanting, expected: ExpectedInPlan): Promise<void>,
+  /** `day` as MM-DD, in the planting's year. */
+  planWarnsOfFrost(caller: Actor, planting: CreatedPlanting, day: string): Promise<void>,
+  planGivesNoFrostWarning(caller: Actor, planting: CreatedPlanting, day: string): Promise<void>,
   getIsNotFoundFor(caller: Actor): Promise<void>,
   getForNonNumericYearIsRejectedAsBadRequest(caller: Actor): Promise<void>,
   currentDayIs(caller: Actor, plantingYear: number, today: string, day: number): Promise<void>,
@@ -67,7 +81,23 @@ export function createPlanningDriver(client: HttpClient): PlanningDriver {
     return response;
   }
 
+  async function planSaysOfFrost(caller: Actor, planting: CreatedPlanting, day: string, frostRisk: boolean): Promise<void> {
+    const what = `reading the frost risk of "${planting.name}", due on ${day}, from the plan`;
+    const response = await plan(caller, planting, what);
+    const { lastFrostDay, toStart, toPlant, } = response.body as PlanningBody;
+    const planned = [ ...toStart.plantings, ...toPlant.plantings, ].find(each => each.plantingId === planting.plantingId);
+    const lastFrost = dayNumberIn(planting.plantingYear, LAST_FROST);
+    const plantingDay = dayNumberIn(planting.plantingYear, day);
+
+    expectThat(lastFrostDay === lastFrost, `lastFrostDay ${lastFrost}`, response, what);
+    expectThat(planned?.plantingDay === plantingDay, `plantingDay ${plantingDay}`, response, what);
+    expectThat(planned?.frostRisk === frostRisk, `frostRisk ${frostRisk}`, response, what);
+  }
+
   return {
+    planWarnsOfFrost: (caller, planting, day) => planSaysOfFrost(caller, planting, day, true),
+    planGivesNoFrostWarning: (caller, planting, day) => planSaysOfFrost(caller, planting, day, false),
+
     async toStartIncludes(caller: Actor, planting: CreatedPlanting): Promise<void> {
       const what = `finding "${planting.name}" among the plantings to start`;
       const response = await plan(caller, planting, what);

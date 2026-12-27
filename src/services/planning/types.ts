@@ -14,6 +14,7 @@ export interface PlanningPlanting {
   targetPlantingDate?: string,
   leadTimeDays?: number, // int
   numberSown?: number, // int
+  plantTags: string[],
 }
 
 export interface PlanningPlantingRow extends RowDataPacket {
@@ -35,11 +36,14 @@ export interface PlanningInstance {
   numberSown?: number, // int
   plannedActionDay?: number, // int (day of year)
   daysUntilAction?: number, // int
+  plantingDay: number, // int (day of year) it is due in the ground
+  frostRisk: boolean, // due in the ground before the last frost, and not cold tolerant
 }
 
 export interface PlanningDetails {
   plantingYear: number, // int
   targetPlantingDay: number, // int (day of year)
+  lastFrostDay: number, // int (day of year)
   currentDay: number, // int (day of year)
 
   toStart: {
@@ -60,11 +64,14 @@ export interface PlanningInstanceResponse {
   numberSown?: number, // int
   plannedActionDay?: number, // int (day of year)
   daysUntilAction?: number, // int
+  plantingDay: number, // int (day of year) it is due in the ground
+  frostRisk: boolean, // due in the ground before the last frost, and not cold tolerant
 }
 
 export interface PlanningDetailsResponse {
   plantingYear: number, // int
   targetPlantingDay: number, // int (day of year)
+  lastFrostDay: number, // int (day of year)
   currentDay: number, // int (day of year)
 
   toStart: {

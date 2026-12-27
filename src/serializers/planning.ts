@@ -19,6 +19,8 @@ function toPlanningInstanceResponse(instance: PlanningInstance): PlanningInstanc
     numberSown: instance.numberSown,
     plannedActionDay: instance.plannedActionDay,
     daysUntilAction: instance.daysUntilAction,
+    plantingDay: instance.plantingDay,
+    frostRisk: instance.frostRisk,
   };
 }
 
@@ -33,6 +35,7 @@ export default {
     toResponse: (planningDetails: PlanningDetails): PlanningDetailsResponse => ({
       plantingYear: planningDetails.plantingYear,
       targetPlantingDay: planningDetails.targetPlantingDay,
+      lastFrostDay: planningDetails.lastFrostDay,
       currentDay: planningDetails.currentDay,
       toStart: {
         plantings: planningDetails.toStart.plantings.map(toPlanningInstanceResponse),

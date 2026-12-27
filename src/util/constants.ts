@@ -1,4 +1,8 @@
 export default {
+  plants: {
+    // one of the tags the app suggests, and the only one the service reads
+    coldTolerantTag: 'Cold Tolerant',
+  },
   plantings: {
     statuses: {
       created: 'CREATED',
