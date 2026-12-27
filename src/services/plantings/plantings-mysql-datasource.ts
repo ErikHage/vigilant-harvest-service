@@ -1,7 +1,7 @@
 import { v4 as uuidV4 } from 'uuid';
 
 import {
-  Planting, PlantingIdRow, PlantingPlantingYearRow,
+  LockedPlanting, LockedPlantingRow, Planting, PlantingChange, PlantingIdRow, PlantingPlantingYearRow,
   PlantingRow,
   PlantingStatusHistoryRecord,
   PlantingStatusHistoryRow,
@@ -11,7 +11,7 @@ import {
 import { QueryPayload } from '../../database/types';
 
 import queries from './queries';
-import db, { execAll, RowNotFoundError } from '../../database'
+import db, { execAll, RowNotFoundError, Transaction } from '../../database'
 import rowMapper from './row-mapper';
 import { ensureError, FeralError } from '../../errors';
 import constants from '../../util/constants';
@@ -91,8 +91,31 @@ async function changePlantingStatus(plantingId: string, plantingUpdate: Planting
   }
 }
 
-async function plotExists(plotId: string): Promise<boolean> {
-  return await db.execCountQuery({ sql: queries.plantings.countPlotsById, params: [ plotId, ], }) > 0;
+async function plotExists(plotId: string, executor: Pick<Transaction, 'execCountQuery'> = db): Promise<boolean> {
+  return await executor.execCountQuery({ sql: queries.plantings.countPlotsById, params: [ plotId, ], }) > 0;
+}
+
+/** Of the plantings asked for, the ones there are, each locked until the transaction ends. */
+async function lockPlantings(transaction: Transaction, plantingIds: string[]): Promise<LockedPlanting[]> {
+  const rows = await transaction.execQuery<LockedPlantingRow[]>({
+    sql: queries.plantings.getByIdsForUpdate(plantingIds.length),
+    params: plantingIds,
+  });
+
+  return rows.map(row => ({
+    plantingId: row.planting_id,
+    name: row.planting_name,
+    currentStatus: row.current_status,
+    numberSown: row.number_sown ?? undefined,
+  }));
+}
+
+/** Each planting's update, if it has one, and its history row. */
+async function writeChanges(transaction: Transaction, changes: PlantingChange[]): Promise<void> {
+  await execAll(transaction, changes.flatMap(({ plantingId, update, historyStatus, comment, }) => [
+    ...(update ? [ _getUpdateQueryAndParams(plantingId, update), ] : []),
+    _getInsertStatusHistoryQueryAndParams(plantingId, historyStatus, comment),
+  ]));
 }
 
 /** The queries that split `splits` off a planting, in order, for one transaction. */
@@ -361,6 +384,8 @@ export default {
   plantPlanting,
   changePlantingStatus,
   plotExists,
+  lockPlantings,
+  writeChanges,
   updatePlanting,
   getPlantingById,
   getPlantingsBreakdown,

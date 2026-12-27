@@ -52,6 +52,37 @@ export interface CommentActionData {
   comment: string,
 }
 
+/** One action on several plantings: the same data for all, but for each one's own number. */
+export interface BulkActionRequest {
+  actionType: string,
+  comment: string,
+  sowDate?: string, // YYYY-MM-DD, for START
+  transplantDate?: string, // YYYY-MM-DD, for PLANT
+  plotId?: string, // for PLANT
+  plantings: BulkActionPlanting[],
+}
+
+export interface BulkActionPlanting {
+  plantingId: string,
+  number?: number, // int, the number sown for START, or transplanted for PLANT
+}
+
+/** What a bulk action checks of a planting, whose row it has locked. */
+export interface LockedPlanting {
+  plantingId: string,
+  name: string,
+  currentStatus: string,
+  numberSown?: number, // int
+}
+
+/** What a bulk action writes to one planting. */
+export interface PlantingChange {
+  plantingId: string,
+  update: PlantingUpdate | undefined,
+  historyStatus: string,
+  comment: string,
+}
+
 export interface PlantingResponse {
   plantingId: string,
   plotId?: string,
@@ -135,6 +166,13 @@ export interface PlantingUpdate {
 
 export interface PlantingIdRow extends RowDataPacket {
   planting_id: string,
+}
+
+export interface LockedPlantingRow extends RowDataPacket {
+  planting_id: string,
+  planting_name: string,
+  current_status: string,
+  number_sown: number | null, // int
 }
 
 export interface PlantingRow extends RowDataPacket  {

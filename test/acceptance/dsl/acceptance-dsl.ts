@@ -1,6 +1,7 @@
 import { ActivityLogDsl, createActivityLogDsl } from './activity-log-dsl';
 import { ActivitySchedulesDsl, createActivitySchedulesDsl } from './activity-schedules-dsl';
 import { AuthenticationDsl, createAuthenticationDsl } from './authentication-dsl';
+import { BulkPlantingActionsDsl, createBulkPlantingActionsDsl } from './bulk-planting-actions-dsl';
 import { HarvestTypesDsl, createHarvestTypesDsl } from './harvest-types-dsl';
 import { HarvestsDsl, createHarvestsDsl } from './harvests-dsl';
 import { JournalDsl, createJournalDsl } from './journal-dsl';
@@ -34,6 +35,7 @@ export interface AcceptanceDsl {
   maps: MapsDsl,
   plantingYears: PlantingYearsDsl,
   plantings: PlantingsDsl,
+  bulkActions: BulkPlantingActionsDsl,
   planning: PlanningDsl,
   harvests: HarvestsDsl,
   harvestTypes: HarvestTypesDsl,
@@ -57,6 +59,7 @@ export function createAcceptanceDsl(): AcceptanceDsl {
     maps: createMapsDsl(world, drivers.maps, drivers.plots),
     plantingYears: createPlantingYearsDsl(world, drivers.plantingYears, drivers.maps),
     plantings: createPlantingsDsl(world, drivers.plantings),
+    bulkActions: createBulkPlantingActionsDsl(world, drivers.bulkActions),
     planning: createPlanningDsl(world, drivers.planning),
     harvests: createHarvestsDsl(world, drivers.harvests),
     harvestTypes: createHarvestTypesDsl(world, drivers.harvestTypes),

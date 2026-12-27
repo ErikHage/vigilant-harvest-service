@@ -2,12 +2,14 @@ import { v4 as uuidV4 } from 'uuid';
 
 import actions, { PlantingAction } from './actions/planting-action';
 import constants from '../../util/constants';
-import { CreatePlantingRequest, PerformActionRequest, Planting, PlantingUpdate, PlantingUpdateRequest } from './types';
+import { planBulkAction } from './bulk-actions';
+import { BulkActionRequest, CreatePlantingRequest, LockedPlanting, PerformActionRequest, Planting, PlantingUpdate, PlantingUpdateRequest } from './types';
 import { LifecycleTransitionViolationError } from './errors';
 
 import { ensureError, FeralError } from '../../errors';
 import { getStrategy } from './actions/planting-action-factory';
 import { ConflictError, ValidationError } from '../../errors/common';
+import db from '../../database';
 import datasource from './plantings-mysql-datasource';
 import plantingValidation from './planting-validation';
 
@@ -49,6 +51,41 @@ async function performAction(plantingActionRequest: PerformActionRequest): Promi
   } catch (err) {
     throw new FeralError('Error performing planting action', ensureError(err))
       .withDebugParams({ plantingActionRequest, });
+  }
+}
+
+/**
+ * One action on several plantings, in one transaction: all of them, or none. Their rows are locked
+ * first, so what is checked is what is written.
+ */
+async function performBulkAction(bulkActionRequest: BulkActionRequest): Promise<void> {
+  const plantingIds = bulkActionRequest.plantings.map(({ plantingId, }) => plantingId);
+
+  try {
+    await db.withTransaction(async transaction => {
+      const plantings = await datasource.lockPlantings(transaction, plantingIds);
+      _assertAllFound(plantingIds, plantings);
+
+      const { plotId, } = bulkActionRequest;
+      if (plotId !== undefined && !await datasource.plotExists(plotId, transaction)) {
+        throw new ValidationError(`Unknown plot id: ${plotId}`);
+      }
+
+      await datasource.writeChanges(transaction, planBulkAction(bulkActionRequest, plantings));
+    });
+  } catch (err) {
+    throw new FeralError('Error performing bulk planting action', ensureError(err))
+      .withDebugParams({ bulkActionRequest, });
+  }
+}
+
+/** The ids are in the body, so one that isn't there is the request's mistake, not a 404. */
+function _assertAllFound(plantingIds: string[], plantings: LockedPlanting[]): void {
+  const found = new Set(plantings.map(({ plantingId, }) => plantingId));
+  const unknown = plantingIds.filter(plantingId => !found.has(plantingId));
+
+  if (unknown.length > 0) {
+    throw new ValidationError(`Unknown planting ids: ${unknown.join(', ')}`);
   }
 }
 
@@ -157,6 +194,7 @@ function _assertLifecycleTransition(planting: Planting, plantingActionRequest: P
 export default {
   createPlanting,
   performAction,
+  performBulkAction,
   getPlantingById,
   getPlantingsByYear,
   getPlantings,

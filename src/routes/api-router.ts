@@ -53,6 +53,8 @@ const buildRouter = (): Express => {
   apiRouter.delete('/maps/:mapId', mapHandlers.deleteMapById);
 
   apiRouter.post('/plantings', plantingHandlers.createPlanting);
+  // before /plantings/:plantingId, which would take 'bulk-actions' as an id
+  apiRouter.post('/plantings/bulk-actions', plantingHandlers.performBulkPlantingAction);
   apiRouter.post('/plantings/:plantingId', plantingHandlers.performPlantingAction);
   apiRouter.put('/plantings/:plantingId', plantingHandlers.updatePlanting);
   apiRouter.get('/plantings/:plantingId', plantingHandlers.getPlantingById);

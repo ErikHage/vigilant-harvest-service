@@ -90,6 +90,14 @@ const plantings = {
             FROM plantings p
             WHERE planting_id = ?`,
 
+  // in id order, so two bulk actions lock the plantings they share in the same order
+  getByIdsForUpdate: (count: number): string => `
+    SELECT planting_id, planting_name, current_status, number_sown
+      FROM plantings
+     WHERE planting_id IN (${placeholders(count)})
+     ORDER BY planting_id
+       FOR UPDATE`,
+
   getByYear: `SELECT ${allPlantingFields}
               FROM plantings p
               JOIN planting_planting_years ppy

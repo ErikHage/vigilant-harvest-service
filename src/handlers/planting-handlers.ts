@@ -29,6 +29,12 @@ async function performPlantingAction(request: Request, response: Response) {
     .send(plantingResponse)
 }
 
+async function performBulkPlantingAction(request: Request, response: Response) {
+  await plantingsService.performBulkAction(plantingSerializers.bulkAction.fromRequest(request));
+
+  response.sendStatus(httpStatus.NO_CONTENT);
+}
+
 async function updatePlanting(request: Request, response: Response) {
   const plantingId = routeParam(request, 'plantingId');
 
@@ -78,6 +84,7 @@ async function deletePlantingById(request: Request, response: Response) {
 export default {
   createPlanting: tryDecorator.decorate(createPlanting),
   performPlantingAction: tryDecorator.decorate(performPlantingAction),
+  performBulkPlantingAction: tryDecorator.decorate(performBulkPlantingAction),
   updatePlanting: tryDecorator.decorate(updatePlanting),
   getPlantingById: tryDecorator.decorate(getPlantingById),
   getPlantings: tryDecorator.decorate(getPlantings),

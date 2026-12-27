@@ -1,6 +1,8 @@
 import { Request } from 'express';
 
 import {
+  BulkActionPlanting,
+  BulkActionRequest,
   CreatePlantingRequest,
   PerformActionRequest,
   Planting,
@@ -11,6 +13,7 @@ import {
   SplitData,
   TransplantActionData
 } from '../services/plantings/types';
+import { BadRequestError } from '../errors/common';
 import constants from '../util/constants';
 import {
   blankAsMissing,
@@ -38,6 +41,8 @@ const { actionTypes, } = constants.plantings;
 const ID = { maxLength: 36, };
 const NAME = { maxLength: 255, };
 const TEXT = { maxBytes: TEXT_BYTES, };
+// a planting acted on in bulk has a number once started, and 0 is none
+const BULK_COUNT = { min: 1, max: INT_MAX, };
 const COUNT = { min: 0, max: INT_MAX, };
 
 const insert = {
@@ -80,6 +85,27 @@ const action = {
   },
 };
 
+/** The actions that make sense with the same data for all: a split needs each planting's own names. */
+const bulkActionTypes = [ actionTypes.start, actionTypes.plant, actionTypes.retire, actionTypes.comment, ];
+
+const bulkAction = {
+  fromRequest: (req: Request): BulkActionRequest => {
+    const body = bodyOf(req);
+    const actionType = oneOf(body.actionType, 'actionType', bulkActionTypes);
+
+    return {
+      actionType,
+      comment: actionType === actionTypes.comment ? requiredString(body.comment, 'comment', TEXT) : _comment(body),
+      ...(actionType === actionTypes.start ? { sowDate: requiredLocalDate(body.sowDate, 'sowDate'), } : {}),
+      ...(actionType === actionTypes.plant ? {
+        transplantDate: requiredLocalDate(body.transplantDate, 'transplantDate'),
+        plotId: requiredString(body.plotId, 'plotId', ID),
+      } : {}),
+      plantings: _parseBulkPlantings(body, actionType),
+    };
+  },
+};
+
 const update = {
   fromRequest: (req: Request): PlantingUpdateRequest => {
     const body = bodyOf(req);
@@ -107,6 +133,40 @@ const update = {
 /** Every action but DELETE takes one; the app sends null when it's left empty. */
 function _comment(body: Record<string, unknown>): string {
   return optionalString(body.comment, 'comment', TEXT) ?? '';
+}
+
+/** The field each planting's own number comes in, for the actions that take one. */
+const bulkNumberFields: Record<string, string> = {
+  [actionTypes.start]: 'numberSown',
+  [actionTypes.plant]: 'numberTransplanted',
+};
+
+function _parseBulkPlantings(body: Record<string, unknown>, actionType: string): BulkActionPlanting[] {
+  const numberField = bulkNumberFields[actionType];
+  const listed = new Set<string>();
+
+  const plantings = requiredList(body.plantings, 'plantings').map((entry, index): BulkActionPlanting => {
+    const field = `plantings[${index}]`;
+    const planting = requiredObject(entry, field);
+    const plantingId = requiredString(planting.plantingId, `${field}.plantingId`, ID);
+
+    if (listed.has(plantingId)) {
+      throw new BadRequestError(`${field}.plantingId is already listed`);
+    }
+    listed.add(plantingId);
+
+    return {
+      plantingId,
+      // the service says which plantings need one, by name
+      number: numberField === undefined ? undefined :
+        optionalInteger(blankAsMissing(planting[numberField]), `${field}.${numberField}`, BULK_COUNT),
+    };
+  });
+
+  if (plantings.length === 0) {
+    throw new BadRequestError('plantings must have at least one planting');
+  }
+  return plantings;
 }
 
 function _parseSowActionData(body: Record<string, unknown>): SowActionData {
@@ -148,6 +208,7 @@ export default {
   insert,
   list,
   action,
+  bulkAction,
   update,
 
   toResponse: (planting: Planting): PlantingResponse => ({

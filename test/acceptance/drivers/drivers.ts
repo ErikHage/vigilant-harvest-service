@@ -1,6 +1,7 @@
 import { ActivityLogDriver, createActivityLogDriver } from './activity-log-driver';
 import { ActivitySchedulesDriver, createActivitySchedulesDriver } from './activity-schedules-driver';
 import { AuthenticationDriver, createAuthenticationDriver } from './authentication-driver';
+import { BulkPlantingActionsDriver, createBulkPlantingActionsDriver } from './bulk-planting-actions-driver';
 import { HarvestTypesDriver, createHarvestTypesDriver } from './harvest-types-driver';
 import { HarvestsDriver, createHarvestsDriver } from './harvests-driver';
 import { HttpClient } from '../support/http-client';
@@ -35,6 +36,7 @@ export interface Drivers {
   maps: MapsDriver,
   plantingYears: PlantingYearsDriver,
   plantings: PlantingsDriver,
+  bulkActions: BulkPlantingActionsDriver,
   planning: PlanningDriver,
   harvests: HarvestsDriver,
   harvestTypes: HarvestTypesDriver,
@@ -53,6 +55,7 @@ export function createDrivers(client: HttpClient, authClient: HttpClient, regist
     maps: createMapsDriver(client, registry),
     plantingYears: createPlantingYearsDriver(client, registry),
     plantings: createPlantingsDriver(client, registry),
+    bulkActions: createBulkPlantingActionsDriver(client),
     planning: createPlanningDriver(client),
     harvests: createHarvestsDriver(client, registry),
     harvestTypes: createHarvestTypesDriver(client),
