@@ -40,6 +40,8 @@ export interface PlantingsDsl {
   checkUnknownPlantingIsNotFound(...args: string[]): Promise<void>,
   /** `as`, `planting`, `numberSown`, and optional `sowDate`, 2026-03-01 when omitted. */
   start(...args: string[]): Promise<void>,
+  /** `as`, `planting`, a CREATED one. Starts it, then records 0 sown, as a planting from before START needed a number may have. */
+  startWithNoneRecorded(...args: string[]): Promise<void>,
   /** `as`, `planting`, `plot`, `numberTransplanted`, and optional `transplantDate`, 2026-05-20 when omitted. */
   plant(...args: string[]): Promise<void>,
   /**
@@ -59,6 +61,8 @@ export interface PlantingsDsl {
   checkActionIsRejected(...args: string[]): Promise<void>,
   /** `as`, `planting`, `count`. */
   checkSplitOverflowIsRejected(...args: string[]): Promise<void>,
+  /** `as`, `planting`, `plot`. Asserts PLANT of 0 is rejected, and writes nothing. */
+  checkPlantOfNoneIsRejected(...args: string[]): Promise<void>,
   /** `as`, `planting`, `numberTransplanted`. Asserts PLANT into a missing plot is rejected, and writes nothing. */
   checkPlantInUnknownPlotIsRejected(...args: string[]): Promise<void>,
   /** `as`, `planting`, `seedSource`. */
@@ -400,6 +404,22 @@ export function createPlantingsDsl(world: World, plantings: PlantingsDriver): Pl
         await world.actorFor(params.as),
         world.plantingNamed(params.planting),
         params.problem
+      );
+    },
+
+    async startWithNoneRecorded(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { as: actor(), planting: alias(), });
+
+      await plantings.startWithNoneRecorded(await world.actorFor(params.as), world.plantingNamed(params.planting));
+    },
+
+    async checkPlantOfNoneIsRejected(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { as: actor(), planting: alias(), plot: alias(), });
+
+      await plantings.plantOfNoneIsRejectedAsBadRequest(
+        await world.actorFor(params.as),
+        world.plantingNamed(params.planting),
+        world.plotNamed(params.plot)
       );
     },
 

@@ -22,14 +22,14 @@ export interface PerformActionRequest {
 
 export interface SowActionData {
   sowDate: string, // YYYY-MM-DD
-  numberSown?: number, // int
+  numberSown: number, // int
   comment: string
 }
 
 export interface TransplantActionData {
   plotId?: string,
   transplantDate: string, // YYYY-MM-DD
-  numberTransplanted?: number, // int
+  numberTransplanted: number, // int
   comment: string
 }
 

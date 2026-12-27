@@ -35,12 +35,12 @@ export class PlantAction implements PlantingAction {
 
 /** The plants left over when fewer are planted out than were sown; they stay a STARTED planting. */
 function remainderToSplitOff(currentPlanting: Planting, actionData: TransplantActionData): SplitData | undefined {
-  if (!(currentPlanting.numberSown! > actionData.numberTransplanted!)) {
+  if (!(currentPlanting.numberSown! > actionData.numberTransplanted)) {
     return undefined;
   }
 
-  const remaining = currentPlanting.numberSown! - actionData.numberTransplanted!;
-  logger.info(`Planting out ${actionData.numberTransplanted!} of ${currentPlanting.numberSown!}; ` +
+  const remaining = currentPlanting.numberSown! - actionData.numberTransplanted;
+  logger.info(`Planting out ${actionData.numberTransplanted} of ${currentPlanting.numberSown!}; ` +
     `splitting off the ${remaining} remaining`);
 
   return {

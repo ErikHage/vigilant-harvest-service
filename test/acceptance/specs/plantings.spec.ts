@@ -102,6 +102,15 @@ describe('plantings', () => {
     await plantings.checkPlantInUnknownPlotIsRejected('as: gardener', 'planting: row-one', 'numberTransplanted: 4');
   });
 
+  // it split every one of them off, and left the planting PLANTED with none
+  it('rejects planting out none of what was sown, and writes nothing', async () => {
+    await plots.createPlot('as: gardener', 'plot: north-bed');
+    await plantings.createPlanting('as: gardener', 'planting: row-one', 'plant: tomato');
+    await plantings.start('as: gardener', 'planting: row-one', 'numberSown: 10');
+
+    await plantings.checkPlantOfNoneIsRejected('as: gardener', 'planting: row-one', 'plot: north-bed');
+  });
+
   it('rejects splitting out as many as a planting holds', async () => {
     await plantings.createPlanting('as: gardener', 'planting: row-one', 'plant: tomato');
     await plantings.start('as: gardener', 'planting: row-one', 'numberSown: 10');
@@ -212,9 +221,15 @@ describe('plantings', () => {
     'a start with a sow date that does not exist',
     'a start with a count that is not a number',
     'a start with a negative count',
+    'a start with none sown',
+    'a start with no count',
+    'a start with a cleared count',
     'a plant with no transplant date',
     'a plant with a transplant date with an offset',
     'a plant with a transplant date with a time',
+    'a plant of none',
+    'a plant with no count',
+    'a plant with a cleared count',
     'a plant with a plot id that is too long',
     'a split with no list',
     'a split with a nameless entry',

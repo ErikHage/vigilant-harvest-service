@@ -41,8 +41,8 @@ const { actionTypes, } = constants.plantings;
 const ID = { maxLength: 36, };
 const NAME = { maxLength: 255, };
 const TEXT = { maxBytes: TEXT_BYTES, };
-// a planting acted on in bulk has a number once started, and 0 is none
-const BULK_COUNT = { min: 1, max: INT_MAX, };
+// a planting has a number once it is started or planted, and 0 is none
+const PLANTING_COUNT = { min: 1, max: INT_MAX, };
 const COUNT = { min: 0, max: INT_MAX, };
 
 const insert = {
@@ -159,7 +159,7 @@ function _parseBulkPlantings(body: Record<string, unknown>, actionType: string):
       plantingId,
       // the service says which plantings need one, by name
       number: numberField === undefined ? undefined :
-        optionalInteger(blankAsMissing(planting[numberField]), `${field}.${numberField}`, BULK_COUNT),
+        optionalInteger(blankAsMissing(planting[numberField]), `${field}.${numberField}`, PLANTING_COUNT),
     };
   });
 
@@ -172,7 +172,7 @@ function _parseBulkPlantings(body: Record<string, unknown>, actionType: string):
 function _parseSowActionData(body: Record<string, unknown>): SowActionData {
   return {
     sowDate: requiredLocalDate(body.sowDate, 'sowDate'),
-    numberSown: optionalInteger(blankAsMissing(body.numberSown), 'numberSown', COUNT),
+    numberSown: requiredInteger(blankAsMissing(body.numberSown), 'numberSown', PLANTING_COUNT),
     comment: _comment(body),
   };
 }
@@ -199,7 +199,7 @@ function _parseTransplantActionData(body: Record<string, unknown>): TransplantAc
     // the service checks that it exists; the app sends null when no plot is picked
     plotId: optionalString(body.plotId, 'plotId', ID),
     transplantDate: requiredLocalDate(body.transplantDate, 'transplantDate'),
-    numberTransplanted: optionalInteger(blankAsMissing(body.numberTransplanted), 'numberTransplanted', COUNT),
+    numberTransplanted: requiredInteger(blankAsMissing(body.numberTransplanted), 'numberTransplanted', PLANTING_COUNT),
     comment: _comment(body),
   };
 }

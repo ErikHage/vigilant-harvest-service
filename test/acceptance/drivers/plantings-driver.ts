@@ -163,9 +163,15 @@ export const PLANTING_ACTION_PROBLEMS = [
   'a start with a sow date that does not exist',
   'a start with a count that is not a number',
   'a start with a negative count',
+  'a start with none sown',
+  'a start with no count',
+  'a start with a cleared count',
   'a plant with no transplant date',
   'a plant with a transplant date with an offset',
   'a plant with a transplant date with a time',
+  'a plant of none',
+  'a plant with no count',
+  'a plant with a cleared count',
   'a plant with a plot id that is too long',
   'a split with no list',
   'a split with a nameless entry',
@@ -200,7 +206,18 @@ const invalidActions: Record<PlantingActionProblem, { body: object, reason: stri
   },
   'a start with a negative count': {
     body: { actionType: 'START', sowDate: '2026-03-01', numberSown: -1, },
-    reason: 'numberSown must be at least 0',
+    reason: 'numberSown must be at least 1',
+  },
+  // a planting always has a number once it is started or planted, and 0 is none
+  'a start with none sown': {
+    body: { actionType: 'START', sowDate: '2026-03-01', numberSown: 0, },
+    reason: 'numberSown must be at least 1',
+  },
+  'a start with no count': { body: { actionType: 'START', sowDate: '2026-03-01', }, reason: 'numberSown is required', },
+  // the app's number boxes send '' when they are cleared
+  'a start with a cleared count': {
+    body: { actionType: 'START', sowDate: '2026-03-01', numberSown: '', },
+    reason: 'numberSown is required',
   },
   'a plant with no transplant date': {
     body: { actionType: 'PLANT', numberTransplanted: 2, },
@@ -214,8 +231,20 @@ const invalidActions: Record<PlantingActionProblem, { body: object, reason: stri
     body: { actionType: 'PLANT', transplantDate: '2026-05-20T08:00', numberTransplanted: 2, },
     reason: notDate('transplantDate'),
   },
+  'a plant of none': {
+    body: { actionType: 'PLANT', transplantDate: '2026-05-20', numberTransplanted: 0, },
+    reason: 'numberTransplanted must be at least 1',
+  },
+  'a plant with no count': {
+    body: { actionType: 'PLANT', transplantDate: '2026-05-20', },
+    reason: 'numberTransplanted is required',
+  },
+  'a plant with a cleared count': {
+    body: { actionType: 'PLANT', transplantDate: '2026-05-20', numberTransplanted: '', },
+    reason: 'numberTransplanted is required',
+  },
   'a plant with a plot id that is too long': {
-    body: { actionType: 'PLANT', transplantDate: '2026-05-20', plotId: tooLong(36), },
+    body: { actionType: 'PLANT', transplantDate: '2026-05-20', numberTransplanted: 2, plotId: tooLong(36), },
     reason: 'plotId must be at most 36 characters',
   },
   'a split with no list': { body: { actionType: 'SPLIT', }, reason: 'splits is required', },
@@ -248,6 +277,7 @@ export interface PlantingsDriver {
   /** Finds a planting the service made itself, by name, among the ones in that year. */
   plantingNamedInYear(caller: Actor, name: string, plantingYear: number): Promise<CreatedPlanting>,
   start(caller: Actor, planting: CreatedPlanting, numberSown: number, sowDate?: string): Promise<void>,
+  startWithNoneRecorded(caller: Actor, planting: CreatedPlanting): Promise<void>,
   plantInPlot(
     caller: Actor,
     planting: CreatedPlanting,
@@ -266,6 +296,7 @@ export interface PlantingsDriver {
    * remainder split off, and the planting's status and count unchanged.
    */
   plantInUnknownPlotIsRejectedAsBadRequest(caller: Actor, planting: CreatedPlanting, numberTransplanted: number): Promise<void>,
+  plantOfNoneIsRejectedAsBadRequest(caller: Actor, planting: CreatedPlanting, plot: CreatedPlot): Promise<void>,
   updateChangesSeedSource(caller: Actor, planting: CreatedPlanting, seedSource: string): Promise<void>,
   /**
    * Sets the field, then sends it empty: it reads null after, and the history
@@ -356,6 +387,42 @@ export function createPlantingsDriver(client: HttpClient, registry: ResourceRegi
     expectStatus(response, status.OK, what);
 
     return response;
+  }
+
+  /** A PLANT refused for `reason` leaves the planting as it was, and splits nothing off. */
+  async function plantIsRejectedAndWritesNothing(
+    caller: Actor,
+    planting: CreatedPlanting,
+    sent: { plotId: string, numberTransplanted: number },
+    reason: string,
+    what: string
+  ): Promise<void> {
+    const before = (await get(caller, planting, `${what}: reading it first`)).body as Record<string, unknown>;
+    const plantingsBefore = await listForYear(caller, planting.plantingYear, `${what}: listing its year first`);
+
+    const response = await as(caller).post(`/plantings/${planting.plantingId}`, {
+      actionType: 'PLANT',
+      transplantDate: TRANSPLANT_DATE,
+      ...sent,
+    });
+
+    // a remainder split that wrongly survived must still be cleaned up
+    await registerWhatTheServiceMade(caller, planting.plantingYear);
+    const plantingsAfter = await listForYear(caller, planting.plantingYear, `${what}: listing its year again`);
+
+    expectThat(
+      plantingsAfter.length === plantingsBefore.length,
+      `still ${plantingsBefore.length} planting(s) in ${planting.plantingYear}, with no remainder split off, ` +
+        `but found ${plantingsAfter.map(entry => entry.name).join(', ')}`,
+      response,
+      what
+    );
+    expectBodyToContain(
+      await get(caller, planting, `${what}: re-reading it`),
+      { currentStatus: before.currentStatus, numberSown: before.numberSown, },
+      what
+    );
+    expectRejection(response, status.BAD_REQUEST, reason, what);
   }
 
   return {
@@ -500,6 +567,15 @@ export function createPlantingsDriver(client: HttpClient, registry: ResourceRegi
       );
     },
 
+    async startWithNoneRecorded(caller: Actor, planting: CreatedPlanting): Promise<void> {
+      // a START needs a number, but plantings started before it did may have a 0, as an update may
+      const what = `recording none sown for planting "${planting.name}"`;
+
+      await act(caller, planting, { actionType: 'START', sowDate: SOW_DATE, numberSown: 1, }, `${what}: starting it first`);
+      expectStatus(await as(caller).put(`/plantings/${planting.plantingId}`, { numberSown: 0, }), status.OK, what);
+      expectBodyToContain(await get(caller, planting, `${what}: re-reading it`), { numberSown: 0, }, what);
+    },
+
     async plantInPlot(
       caller: Actor,
       planting: CreatedPlanting,
@@ -521,34 +597,23 @@ export function createPlantingsDriver(client: HttpClient, registry: ResourceRegi
       planting: CreatedPlanting,
       numberTransplanted: number
     ): Promise<void> {
-      const what = `planting "${planting.name}" in a plot that does not exist`;
-      const before = (await get(caller, planting, `${what}: reading it first`)).body as Record<string, unknown>;
-      const plantingsBefore = await listForYear(caller, planting.plantingYear, `${what}: listing its year first`);
-
-      const response = await as(caller).post(`/plantings/${planting.plantingId}`, {
-        actionType: 'PLANT',
-        plotId: '00000000-0000-0000-0000-000000000000',
-        transplantDate: '2026-05-20',
-        numberTransplanted,
-      });
-
-      // a remainder split that wrongly survived must still be cleaned up
-      await registerWhatTheServiceMade(caller, planting.plantingYear);
-      const plantingsAfter = await listForYear(caller, planting.plantingYear, `${what}: listing its year again`);
-
-      expectThat(
-        plantingsAfter.length === plantingsBefore.length,
-        `still ${plantingsBefore.length} planting(s) in ${planting.plantingYear}, with no remainder split off, ` +
-          `but found ${plantingsAfter.map(entry => entry.name).join(', ')}`,
-        response,
-        what
+      await plantIsRejectedAndWritesNothing(
+        caller,
+        planting,
+        { plotId: '00000000-0000-0000-0000-000000000000', numberTransplanted, },
+        'Unknown plot',
+        `planting "${planting.name}" in a plot that does not exist`
       );
-      expectBodyToContain(
-        await get(caller, planting, `${what}: re-reading it`),
-        { currentStatus: before.currentStatus, numberSown: before.numberSown, },
-        what
+    },
+
+    async plantOfNoneIsRejectedAsBadRequest(caller: Actor, planting: CreatedPlanting, plot: CreatedPlot): Promise<void> {
+      await plantIsRejectedAndWritesNothing(
+        caller,
+        planting,
+        { plotId: plot.plotId, numberTransplanted: 0, },
+        'numberTransplanted must be at least 1',
+        `planting out none of planting "${planting.name}"`
       );
-      expectRejection(response, status.BAD_REQUEST, 'Unknown plot', what);
     },
 
     async retire(caller: Actor, planting: CreatedPlanting): Promise<void> {
@@ -726,12 +791,11 @@ export function createPlantingsDriver(client: HttpClient, registry: ResourceRegi
     },
 
     async startAsTheAppSendsItSucceeds(caller: Actor, planting: CreatedPlanting): Promise<void> {
-      // The start dialog's date is the day picked, its count box cleared sends '', and an untouched
-      // comment is null.
+      // The start dialog's date is the day picked, and an untouched comment is null.
       const response = await act(
         caller,
         planting,
-        { actionType: 'START', sowDate: '2026-03-01', numberSown: '', comment: null, },
+        { actionType: 'START', sowDate: '2026-03-01', numberSown: 6, comment: null, },
         `starting planting "${planting.name}" as the app sends it`
       );
 
