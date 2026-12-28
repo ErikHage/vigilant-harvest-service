@@ -99,9 +99,9 @@ at login. Never log in here as a real user.
 To create it, through feral's API, as a feral admin (locally, `feral-test-admin`):
 
 1. `POST /users` with `username`, `firstName`, `lastName`, `email` and a generated `password`.
-2. `GET /applications`, and find the application whose scope is `vigilant`.
-3. `POST /users/:userId/applications` with `{ "applicationIds": [ "<that id>" ] }`. Without this
-   grant, login is rejected with a 403.
+2. `GET /applications`, and find this service's application.
+3. `PUT /users/:userId/applications/:applicationId`, with its id. Without this grant, login is
+   rejected with a 403.
 
 The password and application id go in `.env.acceptance`, which is gitignored.
 
