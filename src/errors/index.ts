@@ -79,7 +79,7 @@ interface FeralErrorDetails {
 
 /**
  * A status that tells the client what to do, so it and its reason pass through every wrapper: a
- * client error (4xx), and a 503, which says to send the same request again.
+ * client error (4xx), and a 503, which says whether to send the same request again.
  */
 function keepsItsReason(status: number): boolean {
   return (status >= 400 && status < 500) || status === 503;
