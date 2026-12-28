@@ -71,6 +71,24 @@ describe('planning', () => {
     await planning.checkFrostRisk('as: gardener', 'planting: early', 'plantingDay: 04-01', 'expect: not at risk');
   });
 
+  // a test's year is planted out on May 15, and six weeks before is April 3
+  it('plans the day to sow a planting with a lead time, and none for one sown in place', async () => {
+    await plants.createPlant('as: gardener', 'plant: tomato');
+    await plantings.createPlanting('as: gardener', 'planting: indoors', 'plant: tomato', 'leadTimeWeeks: 6');
+    await plantings.createPlanting('as: gardener', 'planting: direct', 'plant: tomato');
+
+    await planning.checkSowingDay('as: gardener', 'planting: indoors', 'sowingDay: 04-03');
+    await planning.checkSowingDay('as: gardener', 'planting: direct', 'sowingDay: none');
+  });
+
+  it('has the day a started planting was really sown', async () => {
+    await plants.createPlant('as: gardener', 'plant: tomato');
+    await plantings.createPlanting('as: gardener', 'planting: indoors', 'plant: tomato', 'leadTimeWeeks: 6');
+    await plantings.start('as: gardener', 'planting: indoors', 'numberSown: 4', 'sowDay: 03-20');
+
+    await planning.checkSowingDay('as: gardener', 'planting: indoors', 'sowingDay: 03-20');
+  });
+
   it('finds no plan for a year that was never created', async () => {
     await planning.checkUnknownYearIsNotFound('as: gardener');
   });

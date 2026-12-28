@@ -19,6 +19,7 @@ function toPlanningInstanceResponse(instance: PlanningInstance): PlanningInstanc
     numberSown: instance.numberSown,
     plannedActionDay: instance.plannedActionDay,
     daysUntilAction: instance.daysUntilAction,
+    sowingDay: instance.sowingDay,
     plantingDay: instance.plantingDay,
     frostRisk: instance.frostRisk,
   };

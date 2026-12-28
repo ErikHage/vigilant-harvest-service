@@ -4,7 +4,7 @@ import plantingYearsMysqlDatasource from '../planting-years/planting-years-mysql
 import plantingsMysqlDatasource from '../plantings/plantings-mysql-datasource';
 import { PlantingYear } from '../planting-years/types';
 import constants from '../../util/constants';
-import { dayOfYear } from '../../util/local-dates';
+import { dayOfYear, daysBetween } from '../../util/local-dates';
 
 async function getPlanningDetailsForYear({ plantingYear: year, today, }: PlanningRequest): Promise<PlanningDetails> {
   try {
@@ -81,6 +81,7 @@ export function getIndoorSowPlanningItems(plantings: PlanningPlanting[], default
         numberSown: planting.numberSown,
         plannedActionDay,
         daysUntilAction,
+        sowingDay: plannedActionDay,
         plantingDay: targetPlantingDay,
         frostRisk: isAtRiskOfFrost(planting, targetPlantingDay, lastFrostDay),
       }
@@ -105,6 +106,7 @@ async function getPropagationStageItems(plantingYear: PlantingYear, defaultTarge
         numberSown: planting.numberSown,
         plannedActionDay: targetPlantingDay,
         daysUntilAction: targetPlantingDay - currentDay,
+        sowingDay: sowingDayOf(planting, plantingYear.plantingYear),
         plantingDay: targetPlantingDay,
         frostRisk: isAtRiskOfFrost(planting, targetPlantingDay, lastFrostDay),
       };
@@ -126,6 +128,16 @@ function sortByDaysUntilAction(a: PlanningInstance, b: PlanningInstance) {
 /** The day of the year a planting is due in the ground: its own target, or the year's. */
 export function targetDayOf(planting: PlanningPlanting, defaultTargetPlantingDay: number): number {
   return planting.targetPlantingDate ? dayOfYear(planting.targetPlantingDate) : defaultTargetPlantingDay;
+}
+
+/**
+ * The day a planting was sown, counted in the plan's year: 0 or below when that was in a year before.
+ * Undefined with no sowing on record.
+ */
+export function sowingDayOf(planting: PlanningPlanting, plantingYear: number): number | undefined {
+  const newYearsDay = `${String(plantingYear).padStart(4, '0')}-01-01`;
+
+  return planting.sowDate ? daysBetween(newYearsDay, planting.sowDate) + 1 : undefined;
 }
 
 /** Whether a planting is due in the ground before the year's last frost, and its plant isn't tagged to take it. */

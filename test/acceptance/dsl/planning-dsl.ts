@@ -16,6 +16,8 @@ export interface PlanningDsl {
    * what its year's plan says of frost, in either list, and that the plan has the year's last frost.
    */
   checkFrostRisk(...args: string[]): Promise<void>,
+  /** `as`, `planting`, `sowingDay`: MM-DD in its year, or `none`. Asserts it in its year's plan, in either list. */
+  checkSowingDay(...args: string[]): Promise<void>,
   /** `as`. */
   checkUnknownYearIsNotFound(...args: string[]): Promise<void>,
   /** `as`. */
@@ -64,6 +66,16 @@ export function createPlanningDsl(world: World, planning: PlanningDriver): Plann
       } else {
         await planning.planGivesNoFrostWarning(caller, planting, params.plantingDay);
       }
+    },
+
+    async checkSowingDay(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { as: actor(), planting: alias(), sowingDay: required(), });
+
+      await planning.planShowsSowingDay(
+        await world.actorFor(params.as),
+        world.plantingNamed(params.planting),
+        params.sowingDay === 'none' ? undefined : params.sowingDay
+      );
     },
 
     async checkUnknownYearIsNotFound(...args: string[]): Promise<void> {

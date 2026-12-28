@@ -38,7 +38,7 @@ export interface PlantingsDsl {
   checkYearMustBeANumber(...args: string[]): Promise<void>,
   /** `as`. Reads, acts on and updates a planting that does not exist. */
   checkUnknownPlantingIsNotFound(...args: string[]): Promise<void>,
-  /** `as`, `planting`, `numberSown`, and optional `sowDate`, 2026-03-01 when omitted. */
+  /** `as`, `planting`, `numberSown`, and optional `sowDate`, 2026-03-01 when omitted, or `sowDay`, as MM-DD in its year. */
   start(...args: string[]): Promise<void>,
   /** `as`, `planting`, a STARTED one, `numberSown`. Asserts an update changes it. */
   correctNumberSown(...args: string[]): Promise<void>,
@@ -205,13 +205,15 @@ export function createPlantingsDsl(world: World, plantings: PlantingsDriver): Pl
         planting: alias(),
         numberSown: required().asInteger(),
         sowDate: optional(),
+        sowDay: optional(),
       });
+      const planting = world.plantingNamed(params.planting);
 
       await plantings.start(
         await world.actorFor(params.as),
-        world.plantingNamed(params.planting),
+        planting,
         params.numberSown,
-        params.sowDate
+        params.sowDay === undefined ? params.sowDate : `${planting.plantingYear}-${params.sowDay}`
       );
     },
 

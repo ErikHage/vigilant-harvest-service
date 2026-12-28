@@ -9,6 +9,7 @@ interface PlannedPlanting {
   plantingId: string,
   currentStatus: string,
   numberSown?: number | null,
+  sowingDay?: number,
   plantingDay: number,
   frostRisk: boolean,
 }
@@ -64,6 +65,8 @@ export interface PlanningDriver {
   /** `day` as MM-DD, in the planting's year. */
   planWarnsOfFrost(caller: Actor, planting: CreatedPlanting, day: string): Promise<void>,
   planGivesNoFrostWarning(caller: Actor, planting: CreatedPlanting, day: string): Promise<void>,
+  /** `day` as MM-DD, in the planting's year, or undefined for none. */
+  planShowsSowingDay(caller: Actor, planting: CreatedPlanting, day: string | undefined): Promise<void>,
   getIsNotFoundFor(caller: Actor): Promise<void>,
   getForNonNumericYearIsRejectedAsBadRequest(caller: Actor): Promise<void>,
   currentDayIs(caller: Actor, plantingYear: number, today: string, day: number): Promise<void>,
@@ -124,6 +127,17 @@ export function createPlanningDriver(client: HttpClient): PlanningDriver {
       expectThat(planned?.currentStatus === expected.currentStatus, `currentStatus ${expected.currentStatus}`, response, what);
       expectThat((planned?.numberSown ?? undefined) === expected.numberSown,
         `numberSown ${expected.numberSown ?? 'none'}`, response, what);
+    },
+
+    async planShowsSowingDay(caller: Actor, planting: CreatedPlanting, day: string | undefined): Promise<void> {
+      const what = `reading the sowing day of "${planting.name}" from the plan`;
+      const response = await plan(caller, planting, what);
+      const { toStart, toPlant, } = response.body as PlanningBody;
+      const planned = [ ...toStart.plantings, ...toPlant.plantings, ].find(each => each.plantingId === planting.plantingId);
+      const sowingDay = day === undefined ? undefined : dayNumberIn(planting.plantingYear, day);
+
+      expectThat(planned !== undefined, 'the planting in the plan', response, what);
+      expectThat(planned?.sowingDay === sowingDay, `sowingDay ${sowingDay ?? 'left out'}`, response, what);
     },
 
     async getIsNotFoundFor(caller: Actor): Promise<void> {

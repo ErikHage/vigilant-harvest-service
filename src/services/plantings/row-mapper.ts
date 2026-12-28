@@ -100,6 +100,7 @@ const plantings = {
         targetPlantingDate: row.target_planting_date ?? undefined,
         leadTimeDays: row.lead_time_weeks ? row.lead_time_weeks * 7 : undefined,
         numberSown: row.number_sown ?? undefined,
+        sowDate: row.sow_date ?? undefined,
         // the column holds '' for none
         plantTags: row.plant_tags === '' ? [] : JSON.parse(row.plant_tags),
       };

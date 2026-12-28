@@ -14,6 +14,7 @@ export interface PlanningPlanting {
   targetPlantingDate?: string,
   leadTimeDays?: number, // int
   numberSown?: number, // int
+  sowDate?: string, // YYYY-MM-DD, when it was really sown
   plantTags: string[],
 }
 
@@ -36,6 +37,8 @@ export interface PlanningInstance {
   numberSown?: number, // int
   plannedActionDay?: number, // int (day of year)
   daysUntilAction?: number, // int
+  // int (day of year) it is to be sown, or was once started; below 1 in a year before; none if sown in place
+  sowingDay?: number,
   plantingDay: number, // int (day of year) it is due in the ground
   frostRisk: boolean, // due in the ground before the last frost, and not cold tolerant
 }
@@ -64,6 +67,8 @@ export interface PlanningInstanceResponse {
   numberSown?: number, // int
   plannedActionDay?: number, // int (day of year)
   daysUntilAction?: number, // int
+  // int (day of year) it is to be sown, or was once started; below 1 in a year before; none if sown in place
+  sowingDay?: number,
   plantingDay: number, // int (day of year) it is due in the ground
   frostRisk: boolean, // due in the ground before the last frost, and not cold tolerant
 }

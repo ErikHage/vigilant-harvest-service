@@ -135,7 +135,8 @@ const plantings = {
                                 p.current_status,
                                 p.target_planting_date,
                                 p.lead_time_weeks,
-                                p.number_sown
+                                p.number_sown,
+                                p.sow_date
                            FROM plantings p
                            JOIN plants pl
                              ON pl.plant_id = p.plant_id
