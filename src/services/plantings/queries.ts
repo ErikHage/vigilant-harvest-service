@@ -101,11 +101,13 @@ const plantings = {
      ORDER BY planting_id
        FOR UPDATE`,
 
+  // by name, then id for two of one name, so the list is in the same order every time
   getByYear: `SELECT ${allPlantingFields}
               FROM plantings p
               JOIN planting_planting_years ppy
                 ON ppy.planting_id = p.planting_id
-              WHERE ppy.planting_year = ?`,
+              WHERE ppy.planting_year = ?
+              ORDER BY p.planting_name, p.planting_id`,
 
   // of the listed plantings, the ones that may be carried forward from a year:
   // planted, and in that year

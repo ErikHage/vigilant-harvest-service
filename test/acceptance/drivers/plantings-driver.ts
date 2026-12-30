@@ -284,6 +284,8 @@ export interface PlantingsDriver {
    * same history and years as reading it on its own.
    */
   listsAgreeWithTheReadOf(caller: Actor, planting: CreatedPlanting): Promise<void>,
+  /** Lists the year of the first of `expected`, and finds those plantings, in that order, and no other. */
+  listForYearIs(caller: Actor, expected: CreatedPlanting[]): Promise<void>,
   listForNonNumericYearIsRejectedAsBadRequest(caller: Actor): Promise<void>,
   /** Finds a planting the service made itself, by name, among the ones in that year. */
   plantingNamedInYear(caller: Actor, name: string, plantingYear: number): Promise<CreatedPlanting>,
@@ -551,6 +553,17 @@ export function createPlantingsDriver(client: HttpClient, registry: ResourceRegi
         response,
         what
       );
+    },
+
+    async listForYearIs(caller: Actor, expected: CreatedPlanting[]): Promise<void> {
+      const plantingYear = expected[0]?.plantingYear;
+      const names = expected.map(planting => planting.name).join(', ');
+      const what = `listing the plantings of ${plantingYear}`;
+      const response = await as(caller).get(`/plantings?plantingYear=${plantingYear}`);
+
+      expectStatus(response, status.OK, what);
+      const listed = expectListEntries(response, what).map(entry => entry.name).join(', ');
+      expectThat(listed === names, `just ${names}, in that order`, response, what);
     },
 
     async listForNonNumericYearIsRejectedAsBadRequest(caller: Actor): Promise<void> {

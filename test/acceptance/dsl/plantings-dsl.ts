@@ -34,6 +34,8 @@ export interface PlantingsDsl {
   checkListsAgreeWithTheRead(...args: string[]): Promise<void>,
   /** `as`, `planting`. Asserts it is listed among the plantings of its year. */
   checkListedInYear(...args: string[]): Promise<void>,
+  /** `as`, `plantings`, all of one year, separated by commas. Asserts its list holds just those, in that order. */
+  checkYearListsInOrder(...args: string[]): Promise<void>,
   /** `as`. */
   checkYearMustBeANumber(...args: string[]): Promise<void>,
   /** `as`. Reads, acts on and updates a planting that does not exist. */
@@ -185,6 +187,13 @@ export function createPlantingsDsl(world: World, plantings: PlantingsDriver): Pl
       const params = parseDslArgs(args, { as: actor(), planting: alias(), });
 
       await plantings.listForYearIncludes(await world.actorFor(params.as), world.plantingNamed(params.planting));
+    },
+
+    async checkYearListsInOrder(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { as: actor(), plantings: required().multiple({ separator: ',', }), });
+
+      await plantings.listForYearIs(
+        await world.actorFor(params.as), params.plantings.map(planting => world.plantingNamed(planting)));
     },
 
     async checkYearMustBeANumber(...args: string[]): Promise<void> {

@@ -26,6 +26,16 @@ describe('plantings', () => {
     await plantings.checkListsAgreeWithTheRead('as: gardener', 'planting: row-two');
   });
 
+  // Ids are random, so in no order of its own the list would differ from one year to the next
+  it('lists the plantings of a year by name', async () => {
+    await plantings.createPlanting('as: gardener', 'planting: thyme', 'plant: tomato');
+    await plantings.createPlanting('as: gardener', 'planting: basil', 'plant: tomato');
+    await plantings.createPlanting('as: gardener', 'planting: sorrel', 'plant: tomato');
+    await plantings.createPlanting('as: gardener', 'planting: chervil', 'plant: tomato');
+
+    await plantings.checkYearListsInOrder('as: gardener', 'plantings: basil, chervil, sorrel, thyme');
+  });
+
   it('moves through its lifecycle, recording each step', async () => {
     await plots.createPlot('as: gardener', 'plot: north-bed');
     await plantings.createPlanting('as: gardener', 'planting: row-one', 'plant: tomato');
