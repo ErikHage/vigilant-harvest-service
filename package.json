@@ -21,7 +21,7 @@
     "test:unit": "vitest run --config test/unit/vitest.config.mts"
   },
   "dependencies": {
-    "@feral-auth/persistence-tools": "0.2.0",
+    "@feral-auth/persistence-tools": "0.2.1",
     "@feral-auth/token-verifier": "0.5.0",
     "cors": "^2.8.5",
     "dotenv": "^16.0.3",
