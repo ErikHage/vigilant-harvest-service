@@ -1,4 +1,4 @@
-import { v4 } from 'uuid';
+import { randomUUID } from 'crypto';
 
 import {
   Harvest,
@@ -44,7 +44,7 @@ async function upsertHarvests(harvestRequests: HarvestRequest[]): Promise<Harves
       // row, keeping its id, the year it was filed under and when it was made. If its new day and
       // type hold another harvest, it is added to that one instead, and its id goes.
       return {
-        harvestId: harvestRequest.harvestId ?? v4(),
+        harvestId: harvestRequest.harvestId ?? randomUUID(),
         plantingId: harvestRequest.plantingId,
         plantingYear: maybeExistingHarvest?.plantingYear ?? plantingYears.get(harvestRequest.plantingId)!,
         quantity: harvestRequest.quantity,

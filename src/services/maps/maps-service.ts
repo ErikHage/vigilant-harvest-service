@@ -1,4 +1,4 @@
-import { v4 as uuidV4 } from 'uuid';
+import { randomUUID } from 'crypto';
 
 import db, { Transaction } from '../../database';
 import { ensureError, FeralError } from '../../errors';
@@ -140,7 +140,7 @@ async function placePlots(transaction: Transaction, map: MapToPlaceOn, placement
 }
 
 async function createMap(createRequest: MapCreateRequest): Promise<GardenMapWithPlots> {
-  const mapId = uuidV4();
+  const mapId = randomUUID();
 
   try {
     await db.withTransaction(async transaction => {

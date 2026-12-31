@@ -1,4 +1,4 @@
-import { v4 as uuidV4 } from 'uuid';
+import { randomUUID } from 'crypto';
 
 import { JournalEntry, JournalEntryRequest } from './types';
 
@@ -8,7 +8,7 @@ import { ensureError, FeralError } from '../../errors';
 async function upsertJournalEntry(journalEntryRequest: JournalEntryRequest): Promise<JournalEntry> {
   try {
     const journalEntry: JournalEntryRequest = {
-      entryId: journalEntryRequest.entryId || uuidV4(),
+      entryId: journalEntryRequest.entryId || randomUUID(),
       plantingYear: journalEntryRequest.plantingYear,
       entry: journalEntryRequest.entry,
       entryDate: journalEntryRequest.entryDate,

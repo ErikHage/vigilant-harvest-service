@@ -1,4 +1,4 @@
-import { v4 as uuidV4 } from 'uuid';
+import { randomUUID } from 'crypto';
 
 import { ActivityLogEntry, ActivityLogEntryRequest } from './types';
 
@@ -8,7 +8,7 @@ import { ensureError, FeralError } from '../../errors';
 async function upsertActivityLogEntry(activityLogEntryRequest: ActivityLogEntryRequest): Promise<ActivityLogEntry> {
   try {
     const activityLogEntry: ActivityLogEntryRequest = {
-      entryId: activityLogEntryRequest.entryId || uuidV4(),
+      entryId: activityLogEntryRequest.entryId || randomUUID(),
       plantingYear: activityLogEntryRequest.plantingYear,
       entryDate: activityLogEntryRequest.entryDate,
       activityType: activityLogEntryRequest.activityType,

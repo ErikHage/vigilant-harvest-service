@@ -1,4 +1,4 @@
-import { v4 as uuidV4 } from 'uuid';
+import { randomUUID } from 'crypto';
 
 import { NewPlantingYear, PlantingYear, PlantingYearRow, PlantingYearUsage, PlantingYearUsageRow } from './types';
 import { QueryPayload } from '../../database/types';
@@ -33,7 +33,7 @@ async function insertPlantingYear(plantingYear: NewPlantingYear, carryForwardPla
   }
 
   const copyMapQueries: QueryPayload[] = copyMapIds.flatMap(mapId => {
-    const copyId = uuidV4();
+    const copyId = randomUUID();
     return [
       { sql: mapQueries.maps.copyToYear, params: [ copyId, plantingYear.plantingYear, mapId, ], },
       { sql: mapQueries.mapPlots.copyToMap, params: [ copyId, plantingYear.plantingYear, mapId, ], },

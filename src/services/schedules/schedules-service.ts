@@ -1,4 +1,4 @@
-import { v4 as uuidV4 } from 'uuid';
+import { randomUUID } from 'crypto';
 
 import datasource from './schedules-mysql-datasource';
 import { ensureError, FeralError } from '../../errors';
@@ -14,7 +14,7 @@ import {
 
 async function createSchedule(scheduleRequest: ActivityScheduleCreateRequest): Promise<ActivitySchedule> {
   try {
-    const activityScheduleId = uuidV4();
+    const activityScheduleId = randomUUID();
     return await datasource.insertSchedule(activityScheduleId, scheduleRequest);
   } catch (err) {
     throw new FeralError('Error inserting schedule', ensureError(err))
@@ -59,7 +59,7 @@ async function deleteSchedule(activityScheduleId: string): Promise<void> {
 
 async function addScheduleItem(scheduleItemRequest: ActivityScheduleItemCreateRequest): Promise<ActivityScheduleItem> {
   try {
-    const entryId = uuidV4();
+    const entryId = randomUUID();
     return await datasource.insertScheduleItem(entryId, scheduleItemRequest);
   } catch (err) {
     throw new FeralError('Error adding schedule item', ensureError(err))

@@ -1,4 +1,4 @@
-import { v4 as uuidV4 } from 'uuid';
+import { randomUUID } from 'crypto';
 
 import { Plot, PlotRequest } from './types';
 
@@ -20,7 +20,7 @@ async function upsertPlot(plotRequest: PlotRequest): Promise<Plot> {
 
   try {
     const plot: Plot = {
-      plotId: plotRequest.plotId ?? uuidV4(),
+      plotId: plotRequest.plotId ?? randomUUID(),
       friendlyName: plotRequest.friendlyName,
       lengthInInches: plotRequest.lengthInInches,
       widthInInches: plotRequest.widthInInches,

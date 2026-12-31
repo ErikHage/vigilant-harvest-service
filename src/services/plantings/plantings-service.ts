@@ -1,4 +1,4 @@
-import { v4 as uuidV4 } from 'uuid';
+import { randomUUID } from 'crypto';
 
 import actions, { PlantingAction } from './actions/planting-action';
 import constants from '../../util/constants';
@@ -16,7 +16,7 @@ import plantingValidation from './planting-validation';
 async function createPlanting(createPlantingRequest: CreatePlantingRequest): Promise<Planting> {
   try {
     const planting: Planting = {
-      plantingId: uuidV4(),
+      plantingId: randomUUID(),
       plantId: createPlantingRequest.plantId,
       currentPlantingYear: createPlantingRequest.plantingYear,
       plantingYears: [ createPlantingRequest.plantingYear, ],

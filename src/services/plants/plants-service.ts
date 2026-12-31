@@ -1,4 +1,4 @@
-import { v4 as uuidV4 } from 'uuid';
+import { randomUUID } from 'crypto';
 
 import {
   Plant,
@@ -26,7 +26,7 @@ async function upsertPlant(plantRequest: PlantRequest): Promise<Plant> {
 
   try {
     const plant: PlantUpsertInstruction = {
-      plantId: plantRequest.plantId ?? uuidV4(),
+      plantId: plantRequest.plantId ?? randomUUID(),
       subcategoryId: plantRequest.subcategoryId,
       friendlyName: plantRequest.friendlyName,
       lifespanType: plantRequest.lifespanType,

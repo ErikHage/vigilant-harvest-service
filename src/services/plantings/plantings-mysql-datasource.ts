@@ -1,4 +1,4 @@
-import { v4 as uuidV4 } from 'uuid';
+import { randomUUID } from 'crypto';
 
 import {
   LockedPlanting, LockedPlantingRow, Planting, PlantingChange, PlantingIdRow, PlantingPlantingYearRow,
@@ -128,7 +128,7 @@ function _buildSplitQueries(sourcePlanting: Planting, splits: SplitData[]): Quer
 
   let sourceCount: number = sourcePlanting.numberSown!;
   for (const split of splits) {
-    const newId = uuidV4();
+    const newId = randomUUID();
 
     // copy the planting
     queriesToRun.push({
