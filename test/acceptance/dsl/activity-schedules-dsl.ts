@@ -40,6 +40,10 @@ export interface ActivitySchedulesDsl {
   checkDescriptionCanBeCleared(...args: string[]): Promise<void>,
   /** `as`, `item`. Updates its notes alone. */
   checkPartialItemUpdateKeepsTheRest(...args: string[]): Promise<void>,
+  /** `as`, `item`, the only one on its schedule. Sends no fields. */
+  checkEmptyItemUpdateChangesNothing(...args: string[]): Promise<void>,
+  /** `as`, `item`, `schedule`, one that doesn't hold it. Sends no fields. */
+  checkEmptyItemUpdateThroughAnotherScheduleIsRejected(...args: string[]): Promise<void>,
   /** `as`, `item`. Asserts it is gone from its schedule. */
   deleteItem(...args: string[]): Promise<void>,
   /** `as`, `schedule`. Asserts it is gone. */
@@ -147,6 +151,22 @@ export function createActivitySchedulesDsl(world: World, schedules: ActivitySche
       const params = parseDslArgs(args, { as: actor(), item: alias(), });
 
       await schedules.updateOfItemNotesKeepsTheRest(await world.actorFor(params.as), world.scheduleItemNamed(params.item));
+    },
+
+    async checkEmptyItemUpdateChangesNothing(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { as: actor(), item: alias(), });
+
+      await schedules.updateOfItemWithNoFieldsKeepsItem(await world.actorFor(params.as), world.scheduleItemNamed(params.item));
+    },
+
+    async checkEmptyItemUpdateThroughAnotherScheduleIsRejected(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { as: actor(), item: alias(), schedule: alias(), });
+
+      await schedules.updateWithNoFieldsThroughAnotherScheduleIsRejectedAsNotFound(
+        await world.actorFor(params.as),
+        world.scheduleItemNamed(params.item),
+        world.scheduleNamed(params.schedule)
+      );
     },
 
     async checkItemUpdateThroughAnotherScheduleIsRejected(...args: string[]): Promise<void> {

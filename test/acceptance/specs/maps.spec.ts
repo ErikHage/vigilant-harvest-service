@@ -86,6 +86,22 @@ describe('maps', () => {
       await maps.checkMap('as: gardener', 'map: garden');
     });
 
+    it('renames a map', async () => {
+      await maps.createMap('as: gardener', 'map: garden');
+
+      await maps.renameMap('as: gardener', 'map: garden');
+
+      await maps.checkMap('as: gardener', 'map: garden');
+    });
+
+    it('accepts a map saved under the name it has', async () => {
+      await maps.createMap('as: gardener', 'map: garden');
+
+      await maps.renameMap('as: gardener', 'map: garden', 'nameOf: garden');
+
+      await maps.checkMap('as: gardener', 'map: garden');
+    });
+
     it('clears a description', async () => {
       await maps.createMap('as: gardener', 'map: garden');
 
@@ -174,6 +190,13 @@ describe('maps', () => {
       await maps.createMap('as: gardener', 'map: garden');
 
       await maps.checkTakenNameIsRejected('as: gardener', 'map: garden');
+    });
+
+    it('rejects renaming a map to a name another has, and changes nothing', async () => {
+      await maps.createMap('as: gardener', 'map: garden');
+      await maps.createMap('as: gardener', 'map: orchard');
+
+      await maps.checkRenameToTakenNameIsRejected('as: gardener', 'map: orchard', 'taken: garden');
     });
 
     it('rejects plots that overlap, and changes nothing', async () => {
@@ -266,6 +289,17 @@ describe('maps', () => {
 
       await maps.checkListed('as: gardener', 'map: garden');
       await maps.checkListed('as: gardener', 'map: same-garden');
+    });
+
+    it('renames a map to a name that only another year has', async () => {
+      await plantingYears.createYear('as: gardener', 'year: this-season');
+      await plantingYears.createYear('as: gardener', 'year: other-season');
+      await maps.createMap('as: gardener', 'map: garden', 'year: this-season');
+      await maps.createMap('as: gardener', 'map: orchard', 'year: other-season');
+
+      await maps.renameMap('as: gardener', 'map: orchard', 'nameOf: garden');
+
+      await maps.checkMap('as: gardener', 'map: orchard');
     });
 
     it('puts a plot on one map in each of two years', async () => {

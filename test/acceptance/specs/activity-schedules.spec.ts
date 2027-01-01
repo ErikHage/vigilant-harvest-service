@@ -111,6 +111,21 @@ describe('activity schedules', () => {
     );
   });
 
+  it('accepts an item update with no fields, and changes nothing', async () => {
+    await activitySchedules.createSchedule('as: gardener', 'schedule: watering');
+    await activitySchedules.addItem('as: gardener', 'item: mornings', 'schedule: watering');
+
+    await activitySchedules.checkEmptyItemUpdateChangesNothing('as: gardener', 'item: mornings');
+  });
+
+  it('rejects an item update with no fields through a schedule that does not hold it', async () => {
+    await activitySchedules.createSchedule('as: gardener', 'schedule: watering');
+    await activitySchedules.createSchedule('as: gardener', 'schedule: weeding');
+    await activitySchedules.addItem('as: gardener', 'item: mornings', 'schedule: watering');
+
+    await activitySchedules.checkEmptyItemUpdateThroughAnotherScheduleIsRejected('as: gardener', 'item: mornings', 'schedule: weeding');
+  });
+
   it('rejects updating an item that does not exist', async () => {
     await activitySchedules.createSchedule('as: gardener', 'schedule: watering');
 

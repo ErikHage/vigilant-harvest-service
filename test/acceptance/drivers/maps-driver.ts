@@ -93,6 +93,7 @@ export interface MapsDriver {
   /** A PATCH with these plots, which replace every plot on the map. */
   updateReplacesLayout(caller: Actor, map: CreatedMap, layout: Placement[]): Promise<void>,
   updateChangesSize(caller: Actor, map: CreatedMap, lengthInInches: number, widthInInches: number): Promise<CreatedMap>,
+  updateChangesName(caller: Actor, map: CreatedMap, name: string): Promise<CreatedMap>,
   updateClearsDescription(caller: Actor, map: CreatedMap): Promise<CreatedMap>,
   /** Rejected, the reason names both plots, and the map keeps `current`. */
   updateWithOverlapIsRejectedAsBadRequest(
@@ -113,6 +114,8 @@ export interface MapsDriver {
   ): Promise<void>,
   /** Rejected, and nothing is made. */
   createOfTakenNameIsRejectedAsBadRequest(caller: Actor, map: CreatedMap): Promise<void>,
+  /** Rejected, and the map keeps its name and `current`. */
+  renameToTakenNameIsRejectedAsBadRequest(caller: Actor, map: CreatedMap, taken: CreatedMap, current: Placement[]): Promise<void>,
   saveOfInvalidMapIsRejectedAsBadRequest(caller: Actor, good: NewMap, problem: MapProblem): Promise<void>,
   getExcludesPlot(caller: Actor, map: CreatedMap, plot: CreatedPlot): Promise<void>,
   /**
@@ -375,6 +378,17 @@ export function createMapsDriver(client: HttpClient, registry: ResourceRegistry)
       return updated;
     },
 
+    async updateChangesName(caller: Actor, map: CreatedMap, name: string): Promise<CreatedMap> {
+      const what = `renaming map "${map.name}" to "${name}"`;
+      const updated = { ...map, name, };
+      const response = await as(caller).patch(`/maps/${map.mapId}`, { name, });
+
+      expectStatus(response, status.OK, what);
+      expectBodyToContain(response, fieldsOf(updated), what);
+
+      return updated;
+    },
+
     async updateClearsDescription(caller: Actor, map: CreatedMap): Promise<CreatedMap> {
       const what = `clearing the description of map "${map.name}"`;
       const updated = { ...map, description: null, };
@@ -481,6 +495,15 @@ export function createMapsDriver(client: HttpClient, registry: ResourceRegistry)
 
       registerIfCreated(response, map.name);
       expectRejection(response, status.BAD_REQUEST, 'Map name already in use', what);
+    },
+
+    async renameToTakenNameIsRejectedAsBadRequest(
+      caller: Actor, map: CreatedMap, taken: CreatedMap, current: Placement[]
+    ): Promise<void> {
+      await updateIsRejected(
+        caller, map, { name: taken.name, }, status.BAD_REQUEST, [ 'Map name already in use', ], current,
+        `renaming map "${map.name}" to "${taken.name}", which another map of ${map.plantingYear} has`
+      );
     },
 
     async saveOfInvalidMapIsRejectedAsBadRequest(caller: Actor, good: NewMap, problem: MapProblem): Promise<void> {

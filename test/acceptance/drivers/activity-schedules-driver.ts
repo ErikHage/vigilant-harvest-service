@@ -106,6 +106,13 @@ export interface ActivitySchedulesDriver {
   updateClearsDescription(caller: Actor, schedule: CreatedSchedule): Promise<void>,
   /** A PATCH of an item's notes alone: every other field is kept. */
   updateOfItemNotesKeepsTheRest(caller: Actor, item: CreatedScheduleItem): Promise<void>,
+  /** A PATCH of an item with no fields: accepted, and every field is kept. */
+  updateOfItemWithNoFieldsKeepsItem(caller: Actor, item: CreatedScheduleItem): Promise<void>,
+  updateWithNoFieldsThroughAnotherScheduleIsRejectedAsNotFound(
+    caller: Actor,
+    item: CreatedScheduleItem,
+    other: CreatedSchedule
+  ): Promise<void>,
   addItem(caller: Actor, schedule: CreatedSchedule, input: NewScheduleItem): Promise<CreatedScheduleItem>,
   getShowsItem(caller: Actor, item: CreatedScheduleItem, activityType: string): Promise<void>,
   getShowsNoItems(caller: Actor, schedule: CreatedSchedule): Promise<void>,
@@ -242,6 +249,38 @@ export function createActivitySchedulesDriver(client: HttpClient, registry: Reso
         `the item as it was, but with notes "${notes}": ${JSON.stringify(before)}`,
         response,
         what
+      );
+    },
+
+    async updateOfItemWithNoFieldsKeepsItem(caller: Actor, item: CreatedScheduleItem): Promise<void> {
+      const what = `updating item ${item.entryId} with no fields`;
+      const before = itemsIn(await get(caller, item.activityScheduleId, `${what}: reading it first`));
+      const response = await as(caller).patch(itemPath(item), {});
+
+      expectStatus(response, status.OK, what);
+      expectBodyToContain(response, { entryId: item.entryId, }, what);
+
+      const reread = await get(caller, item.activityScheduleId, `${what}: re-reading it`);
+
+      expectThat(
+        before.length === 1 && JSON.stringify(itemsIn(reread)) === JSON.stringify(before),
+        `the item as it was: ${JSON.stringify(before)}`,
+        reread,
+        what
+      );
+    },
+
+    async updateWithNoFieldsThroughAnotherScheduleIsRejectedAsNotFound(
+      caller: Actor,
+      item: CreatedScheduleItem,
+      other: CreatedSchedule
+    ): Promise<void> {
+      const path = `${schedulePath(other.activityScheduleId)}/schedule-items/${item.entryId}`;
+
+      expectStatus(
+        await as(caller).patch(path, {}),
+        status.NOT_FOUND,
+        `updating item ${item.entryId} with no fields through schedule "${other.name}", which does not hold it`
       );
     },
 

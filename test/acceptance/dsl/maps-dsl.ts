@@ -63,6 +63,8 @@ export interface MapsDsl {
   removeAllPlots(...args: string[]): Promise<void>,
   /** `as`, `map`, `lengthInInches`, `widthInInches`. */
   resizeMap(...args: string[]): Promise<void>,
+  /** `as`, `map`, optional `nameOf`, a map whose name it takes, which may be its own. Otherwise, a new name. */
+  renameMap(...args: string[]): Promise<void>,
   /** `as`, `map`. */
   clearDescription(...args: string[]): Promise<void>,
   /** `as`, `map`, `overlapping`, the two plots, then the plots to place. */
@@ -81,6 +83,8 @@ export interface MapsDsl {
   checkShrinkPastPlotIsRejected(...args: string[]): Promise<void>,
   /** `as`, `map`. Asserts a second map under its name is rejected. */
   checkTakenNameIsRejected(...args: string[]): Promise<void>,
+  /** `as`, `map`, `taken`, another map of its year. Asserts it can't take that map's name. */
+  checkRenameToTakenNameIsRejected(...args: string[]): Promise<void>,
   /** `as`, `problem`, one of the driver's MAP_PROBLEMS. */
   checkInvalidMapIsRejected(...args: string[]): Promise<void>,
   /** `as`, `map`, `plot`. Asserts the plot is not on the map. */
@@ -239,6 +243,14 @@ export function createMapsDsl(world: World, maps: MapsDriver, plotsDriver: Plots
       );
     },
 
+    async renameMap(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { as: actor(), map: alias(), nameOf: optional(), });
+      const caller = await world.actorFor(params.as);
+      const name = params.nameOf === undefined ? fixtureName(params.map) : world.mapNamed(params.nameOf).name;
+
+      world.nameMap(params.map, await maps.updateChangesName(caller, world.mapNamed(params.map), name), world.layoutOf(params.map));
+    },
+
     async clearDescription(...args: string[]): Promise<void> {
       const params = parseDslArgs(args, { as: actor(), map: alias(), });
       const caller = await world.actorFor(params.as);
@@ -341,6 +353,17 @@ export function createMapsDsl(world: World, maps: MapsDriver, plotsDriver: Plots
       const params = parseDslArgs(args, { as: actor(), map: alias(), });
 
       await maps.createOfTakenNameIsRejectedAsBadRequest(await world.actorFor(params.as), world.mapNamed(params.map));
+    },
+
+    async checkRenameToTakenNameIsRejected(...args: string[]): Promise<void> {
+      const params = parseDslArgs(args, { as: actor(), map: alias(), taken: alias(), });
+
+      await maps.renameToTakenNameIsRejectedAsBadRequest(
+        await world.actorFor(params.as),
+        world.mapNamed(params.map),
+        world.mapNamed(params.taken),
+        resolve(world.layoutOf(params.map))
+      );
     },
 
     async checkInvalidMapIsRejected(...args: string[]): Promise<void> {
