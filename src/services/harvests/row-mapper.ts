@@ -2,11 +2,11 @@ import {
   Harvest,
   HarvestRow,
   HarvestSummary,
-  HarvestSummaryRequest,
   HarvestSummaryRow, HarvestUpsertInstruction, HydratedHarvest, HydratedHarvestRow,
   StoredHarvest,
   StoredHarvestRow
 } from './types';
+import { ColumnValue } from '../../database/row-writes';
 
 function fromRow(row: HarvestRow): Harvest {
   return {
@@ -43,22 +43,18 @@ function fromStoredRow(row: StoredHarvestRow): StoredHarvest {
 }
 
 const insert = {
-  toParams: (harvest: HarvestUpsertInstruction): Array<string | number | null> => ([
-    harvest.harvestId,
-    harvest.plantingId,
-    harvest.plantingYear,
-    harvest.quantity,
-    harvest.harvestDate,
-    harvest.harvestTypeId,
-    harvest.dateCreated ?? null,
-  ]),
+  toParams: (harvest: HarvestUpsertInstruction): Record<string, ColumnValue> => ({
+    harvestId: harvest.harvestId,
+    plantingId: harvest.plantingId,
+    plantingYear: harvest.plantingYear,
+    quantity: harvest.quantity,
+    harvestDate: harvest.harvestDate,
+    harvestTypeId: harvest.harvestTypeId,
+    dateCreated: harvest.dateCreated ?? null,
+  }),
 };
 
 const summary = {
-  toParams: (request: HarvestSummaryRequest): Array<string | number> => ([
-    request.plantingYear,
-  ]),
-
   fromRow: (row: HarvestSummaryRow): HarvestSummary => ({
     plantingYear: row.planting_year,
     plantingId: row.planting_id,
@@ -68,17 +64,8 @@ const summary = {
   }),
 };
 
-const getByPlantingIdDateAndType = {
-  toParams: (plantingId: string, harvestDate: string, harvestTypeId: number): Array<string | number> => ([
-    plantingId,
-    harvestDate,
-    harvestTypeId,
-  ]),
-};
-
 export default {
   insert,
-  getByPlantingIdDateAndType,
   summary,
   fromRow,
   fromStoredRow,

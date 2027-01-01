@@ -15,6 +15,7 @@ import {
   PlotPlacementRow
 } from './types';
 
+import { insertInto, updateOf } from '../../database/row-writes';
 import queries from './queries';
 import rowMapper from './row-mapper';
 
@@ -37,8 +38,9 @@ export interface PlotToPlace {
   placedWidthInInches: number | null,
 }
 
+/** A name another map of the year holds is a duplicate entry, which the database refuses. */
 async function insertMap(executor: Transaction, mapId: string, createRequest: MapCreateRequest): Promise<void> {
-  await executor.execQuery({ sql: queries.maps.insert, params: rowMapper.maps.insert.toParams(mapId, createRequest), });
+  await executor.execQuery(insertInto('maps', rowMapper.maps.insert.toRow(mapId, createRequest)));
 }
 
 /**
@@ -47,7 +49,7 @@ async function insertMap(executor: Transaction, mapId: string, createRequest: Ma
  */
 async function getMap(executor: Transaction, mapId: string, { forUpdate = false, } = {}): Promise<GardenMap> {
   const sql = forUpdate ? queries.maps.getByIdForUpdate : queries.maps.getById;
-  const results = await executor.execQuery<MapRow[]>({ sql, params: [ mapId, ], });
+  const results = await executor.execQuery<MapRow[]>({ sql, params: { mapId, }, });
 
   if (results.length < 1) {
     throw new RowNotFoundError('Map not found', { mapId, });
@@ -58,7 +60,7 @@ async function getMap(executor: Transaction, mapId: string, { forUpdate = false,
 
 /** The year's maps, by name. A year with none, or no such year, has an empty list. */
 async function listMaps(plantingYear: number): Promise<GardenMap[]> {
-  const results = await db.execQuery<MapRow[]>({ sql: queries.maps.listByYear, params: [ plantingYear, ], });
+  const results = await db.execQuery<MapRow[]>({ sql: queries.maps.listByYear, params: { plantingYear, }, });
 
   return results.map(rowMapper.maps.fromRow);
 }
@@ -67,21 +69,20 @@ async function listMaps(plantingYear: number): Promise<GardenMap[]> {
 async function listPlacements(plantingYear: number): Promise<Placement[]> {
   const results = await db.execQuery<PlacementRow[]>({
     sql: queries.mapPlots.listWithMapNamesByYear,
-    params: [ plantingYear, ],
+    params: { plantingYear, },
   });
 
   return results.map(rowMapper.placements.fromRow);
 }
 
 async function yearExists(executor: Transaction, plantingYear: number): Promise<boolean> {
-  return await executor.execCountQuery({ sql: queries.maps.countYear, params: [ plantingYear, ], }) > 0;
+  return await executor.execCountQuery({ sql: queries.maps.countYear, params: { plantingYear, }, }) > 0;
 }
 
 /** The latest planting year, or null when there is none. */
 async function getLatestYear(executor: Transaction): Promise<number | null> {
   const results = await executor.execQuery<Array<RowDataPacket & { latest_year: number | null }>>({
     sql: queries.plantingYears.getLatest,
-    params: [],
   });
 
   return results[0]?.latest_year ?? null;
@@ -94,21 +95,21 @@ async function getMapIdsOfYear(plantingYear: number, mapIds: string[]): Promise<
   }
 
   const results = await db.execQuery<Array<RowDataPacket & { map_id: string }>>({
-    sql: queries.maps.buildGetIdsOfYear(mapIds.length),
-    params: [ plantingYear, ...mapIds, ],
+    sql: queries.maps.getIdsOfYear,
+    params: { plantingYear, mapIds, },
   });
 
   return results.map(row => row.map_id);
 }
 
 async function nameIsTaken(executor: Transaction, plantingYear: number, name: string): Promise<boolean> {
-  return await executor.execCountQuery({ sql: queries.maps.countByName, params: [ plantingYear, name, ], }) > 0;
+  return await executor.execCountQuery({ sql: queries.maps.countByName, params: { plantingYear, name, }, }) > 0;
 }
 
 async function nameIsTakenByOtherMap(executor: Transaction, plantingYear: number, name: string, mapId: string): Promise<boolean> {
   return await executor.execCountQuery({
     sql: queries.maps.countByNameOnOtherMap,
-    params: [ plantingYear, name, mapId, ],
+    params: { plantingYear, name, mapId, },
   }) > 0;
 }
 
@@ -117,17 +118,14 @@ async function updateMapFields(executor: Transaction, updateRequest: MapUpdateRe
   const columns = rowMapper.maps.update.toColumns(updateRequest);
 
   if (columns.length > 0) {
-    await executor.execQuery({
-      sql: queries.maps.buildUpdate(columns.map(([ column, ]) => column)),
-      params: [ ...columns.map(([ , value, ]) => value), updateRequest.mapId, ],
-    });
+    await executor.execQuery(updateOf('maps', { map_id: updateRequest.mapId, }, columns));
   }
 }
 
 /** With `forShare`, each placement and plot read stays locked against writes until the transaction ends. */
 async function getMapPlots(executor: Transaction, mapId: string, { forShare = false, } = {}): Promise<MapPlot[]> {
   const sql = forShare ? queries.mapPlots.getByMapIdForShare : queries.mapPlots.getByMapId;
-  const results = await executor.execQuery<MapPlotRow[]>({ sql, params: [ mapId, ], });
+  const results = await executor.execQuery<MapPlotRow[]>({ sql, params: { mapId, }, });
 
   return results.map(rowMapper.mapPlots.fromRow);
 }
@@ -136,7 +134,7 @@ async function getMapPlots(executor: Transaction, mapId: string, { forShare = fa
 async function getMapIdOfPlotForUpdate(executor: Transaction, plotId: string, plantingYear: number): Promise<string | null> {
   const results = await executor.execQuery<Array<RowDataPacket & { map_id: string }>>({
     sql: queries.mapPlots.getMapIdByPlotIdForUpdate,
-    params: [ plotId, plantingYear, ],
+    params: { plotId, plantingYear, },
   });
 
   return results[0]?.map_id ?? null;
@@ -147,7 +145,7 @@ async function setPlacementSize(executor: Transaction, plotId: string, plantingY
   size: { lengthInInches: number, widthInInches: number }): Promise<void> {
   await executor.execQuery({
     sql: queries.mapPlots.updateSize,
-    params: [ size.lengthInInches, size.widthInInches, plotId, plantingYear, ],
+    params: { lengthInInches: size.lengthInInches, widthInInches: size.widthInInches, plotId, plantingYear, },
   });
 }
 
@@ -161,8 +159,8 @@ async function getPlotsByIds(executor: Transaction, plantingYear: number, plotId
   }
 
   const results = await executor.execQuery<PlotPlacementRow[]>({
-    sql: queries.mapPlots.buildGetPlotsByIds(plotIds.length),
-    params: [ plantingYear, ...plotIds, ],
+    sql: queries.mapPlots.getPlotsByIds,
+    params: { plantingYear, plotIds, },
   });
 
   return results.map(row => ({
@@ -189,7 +187,7 @@ async function replacePlacements(executor: Transaction, mapId: string, plantingY
   placements: NewPlacement[]): Promise<void> {
   const current = await executor.execQuery<Array<RowDataPacket & { plot_id: string }>>({
     sql: queries.mapPlots.getPlotIdsByMapId,
-    params: [ mapId, ],
+    params: { mapId, },
   });
   const currentIds = new Set(current.map(row => row.plot_id));
   const listedIds = new Set(placements.map(placement => placement.plotId));
@@ -200,8 +198,8 @@ async function replacePlacements(executor: Transaction, mapId: string, plantingY
 
   if (removed.length > 0) {
     await executor.execQuery({
-      sql: queries.mapPlots.buildDeleteByPlotIds(removed.length),
-      params: [ plantingYear, ...removed, ],
+      sql: queries.mapPlots.deleteByPlotIds,
+      params: { plantingYear, plotIds: removed, },
     });
   }
 
@@ -214,8 +212,8 @@ async function replacePlacements(executor: Transaction, mapId: string, plantingY
 
   if (added.length > 0) {
     await executor.execQuery({
-      sql: queries.mapPlots.buildInsert(added.length),
-      params: rowMapper.mapPlots.insert.toParams(mapId, plantingYear, added),
+      sql: queries.mapPlots.insert,
+      params: { rows: rowMapper.mapPlots.insert.toRows(mapId, plantingYear, added), },
     });
   }
 }
@@ -229,7 +227,7 @@ async function getMapWithPlots(mapId: string): Promise<GardenMapWithPlots> {
 
 // its placements go with it, by ON DELETE CASCADE; an id nothing holds deletes nothing
 async function deleteMapById(executor: Transaction, mapId: string): Promise<void> {
-  await executor.execQuery({ sql: queries.maps.deleteById, params: [ mapId, ], });
+  await executor.execQuery({ sql: queries.maps.deleteById, params: { mapId, }, });
 }
 
 export default {

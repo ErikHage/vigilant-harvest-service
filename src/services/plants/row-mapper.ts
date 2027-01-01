@@ -2,6 +2,7 @@ import { dbIntToBoolean, nullableBooleanToDbInt, toApiAuditTimestamp } from '@fe
 import { CategorySubcategoryRow, Plant, PlantRow, PlantUpsertInstruction } from './types';
 import { ActivityScheduleRow } from '../schedules/types';
 import scheduleMappers from '../schedules/row-mapper';
+import { Columns, Row } from '../../database/row-writes';
 
 function fromRow(row: PlantRow, activityScheduleRows: ActivityScheduleRow[]): Plant {
   return {
@@ -55,45 +56,43 @@ function fromRow(row: PlantRow, activityScheduleRows: ActivityScheduleRow[]): Pl
 }
 
 const insert = {
-  toParams: (plant: PlantUpsertInstruction): Array<string | number | null> => ([
-    plant.plantId,
-    plant.subcategoryId,
-    JSON.stringify(plant.tags),
-    plant.description ?? null,
-    plant.friendlyName,
-    plant.lifespanType,
-    plant.taxonomy.family ?? null,
-    plant.taxonomy.genus ?? null,
-    plant.taxonomy.species ?? null,
-    plant.taxonomy.cultivar ?? null,
-    plant.sowing.indoor ?? null,
-    plant.sowing.direct ?? null,
-    plant.sowing.germinationDaysRange ?? null,
-    plant.sowing.germinationTempRange ?? null,
-    plant.sowing.sowingNotes ?? null,
-    plant.planting.depthInInches ?? null,
-    plant.planting.plantSpacingInches ?? null,
-    plant.planting.rowSpacingInches ?? null,
-    plant.planting.instructions ?? null,
-    plant.growing.requiredSun ?? null,
-    plant.growing.daysToMaturity ?? null,
-    nullableBooleanToDbInt(plant.growing.isClimbing),
-    plant.growing.climbingHeightFeet ?? null,
-    plant.growing.plantSize ?? null,
-    plant.growing.growingNotes ?? null,
-    plant.harvesting.defaultHarvestTypeId,
-    plant.harvesting.fruitSize ?? null,
-    plant.harvesting.shelfStability ?? null,
-    plant.harvesting.harvestInstructions ?? null,
-  ]),
+  toRow: (plant: PlantUpsertInstruction): Row => ({
+    plant_id: plant.plantId,
+    subcategory_id: plant.subcategoryId,
+    tags: JSON.stringify(plant.tags),
+    plant_description: plant.description ?? null,
+    friendly_name: plant.friendlyName,
+    lifespan_type: plant.lifespanType,
+    family: plant.taxonomy.family ?? null,
+    genus: plant.taxonomy.genus ?? null,
+    species: plant.taxonomy.species ?? null,
+    cultivar: plant.taxonomy.cultivar ?? null,
+    indoor_sowing: plant.sowing.indoor ?? null,
+    direct_sowing: plant.sowing.direct ?? null,
+    germination_days_range: plant.sowing.germinationDaysRange ?? null,
+    germination_temp_range: plant.sowing.germinationTempRange ?? null,
+    sowing_notes: plant.sowing.sowingNotes ?? null,
+    planting_depth_inches: plant.planting.depthInInches ?? null,
+    plant_spacing_inches: plant.planting.plantSpacingInches ?? null,
+    row_spacing_inches: plant.planting.rowSpacingInches ?? null,
+    planting_instructions: plant.planting.instructions ?? null,
+    required_sun: plant.growing.requiredSun ?? null,
+    days_to_maturity: plant.growing.daysToMaturity ?? null,
+    is_climbing: nullableBooleanToDbInt(plant.growing.isClimbing),
+    climbing_height_feet: plant.growing.climbingHeightFeet ?? null,
+    plant_size: plant.growing.plantSize ?? null,
+    growing_notes: plant.growing.growingNotes ?? null,
+    default_harvest_type_id: plant.harvesting.defaultHarvestTypeId,
+    fruit_size: plant.harvesting.fruitSize ?? null,
+    shelf_stability: plant.harvesting.shelfStability ?? null,
+    harvest_instructions: plant.harvesting.harvestInstructions ?? null,
+  }),
 };
 
 const update = {
-  toParams: (plant: PlantUpsertInstruction): Array<string | number | null> => {
-    const [ plantId, ...columns ] = insert.toParams(plant);
-
-    return [ ...columns, plantId!, ];
-  },
+  /** Every column but the id. */
+  toColumns: (plant: PlantUpsertInstruction): Columns =>
+    Object.entries(insert.toRow(plant)).filter(([ column, ]) => column !== 'plant_id'),
 };
 
 const categories = {

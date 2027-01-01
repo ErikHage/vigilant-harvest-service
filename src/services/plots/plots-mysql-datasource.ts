@@ -1,14 +1,16 @@
 import { ResultSetHeader } from '@feral-auth/persistence-tools/database';
 
 import { QueryPayload } from '../../database/types';
+import { insertInto, updateOf } from '../../database/row-writes';
 import { Plot, PlotRow } from './types';
 
 import queries from './queries';
 import db, { RowNotFoundError, Transaction } from '../../database'
 import rowMapper from './row-mapper';
 
+/** A name another plot holds is a duplicate entry, never an overwrite. */
 async function insertPlot(plot: Plot): Promise<Plot> {
-  await db.execQuery({ sql: queries.plots.insert, params: rowMapper.plots.insert.toParams(plot), });
+  await db.execQuery(insertInto('plots', rowMapper.plots.insert.toRow(plot)));
 
   return await getPlotById(plot.plotId);
 }
@@ -18,7 +20,8 @@ async function insertPlot(plot: Plot): Promise<Plot> {
  * after the commit. An id nothing holds is a 404, and writes nothing.
  */
 async function updatePlot(executor: Transaction, plot: Plot): Promise<void> {
-  const result = await executor.execQuery<ResultSetHeader>({ sql: queries.plots.update, params: rowMapper.plots.update.toParams(plot), });
+  const result = await executor.execQuery<ResultSetHeader>(
+    updateOf('plots', { plot_id: plot.plotId, }, rowMapper.plots.update.toColumns(plot)));
 
   // mysql2 counts the rows matched, so a save that changes nothing still finds its plot
   if (result.affectedRows === 0) {
@@ -27,17 +30,17 @@ async function updatePlot(executor: Transaction, plot: Plot): Promise<void> {
 }
 
 async function plotExists(plotId: string): Promise<boolean> {
-  return await db.execCountQuery({ sql: queries.plots.countById, params: [ plotId, ], }) > 0;
+  return await db.execCountQuery({ sql: queries.plots.countById, params: { plotId, }, }) > 0;
 }
 
 async function friendlyNameIsTaken(friendlyName: string): Promise<boolean> {
-  return await db.execCountQuery({ sql: queries.plots.countByFriendlyName, params: [ friendlyName, ], }) > 0;
+  return await db.execCountQuery({ sql: queries.plots.countByFriendlyName, params: { friendlyName, }, }) > 0;
 }
 
 async function getPlotById(plotId: string): Promise<Plot> {
   const query: QueryPayload = {
     sql: queries.plots.getById,
-    params: [ plotId, ],
+    params: { plotId, },
   };
 
   const results: PlotRow[] = await db.execQuery<PlotRow[]>(query);
@@ -52,7 +55,6 @@ async function getPlotById(plotId: string): Promise<Plot> {
 async function getPlots(): Promise<Plot[]> {
   const query: QueryPayload = {
     sql: queries.plots.getAll,
-    params: [],
   };
 
   const results: PlotRow[] = await db.execQuery<PlotRow[]>(query);
@@ -63,7 +65,7 @@ async function getPlots(): Promise<Plot[]> {
 async function countPlantingsByPlotId(plotId: string): Promise<number> {
   const query: QueryPayload = {
     sql: queries.plots.countPlantingsByPlotId,
-    params: [ plotId, ],
+    params: { plotId, },
   };
 
   return await db.execCountQuery(query);
@@ -72,7 +74,7 @@ async function countPlantingsByPlotId(plotId: string): Promise<number> {
 async function deletePlotById(plotId: string): Promise<void> {
   const query: QueryPayload = {
     sql: queries.plots.deleteById,
-    params: [ plotId, ],
+    params: { plotId, },
   };
 
   await db.execQuery(query);

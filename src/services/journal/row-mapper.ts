@@ -1,16 +1,17 @@
 import { JournalEntryRow, JournalEntry, JournalEntryRequest } from './types';
 
 import { toApiAuditTimestamp, toApiDateTime } from '@feral-auth/persistence-tools/database';
+import { ColumnValue } from '../../database/row-writes';
 
 const journalEntries = {
   upsert: {
-    toParams: function(journalEntry: JournalEntryRequest): Array<string | number | null> {
-      return [
-        journalEntry.entryId!,
-        journalEntry.plantingYear,
-        journalEntry.entry,
-        journalEntry.entryDate,
-      ];
+    toParams: function(journalEntry: JournalEntryRequest): Record<string, ColumnValue> {
+      return {
+        entryId: journalEntry.entryId!,
+        plantingYear: journalEntry.plantingYear,
+        entry: journalEntry.entry,
+        entryDate: journalEntry.entryDate,
+      };
     },
   },
 

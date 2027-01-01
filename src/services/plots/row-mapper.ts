@@ -1,26 +1,26 @@
 import { Plot, PlotRow } from './types';
 
 import { booleanToDbInt, dbIntToBoolean } from '@feral-auth/persistence-tools/database';
+import { Columns, Row } from '../../database/row-writes';
 
 const plots = {
   insert: {
-    toParams: function(plot: Plot): Array<string | number> {
-      return [
-        plot.plotId,
-        plot.friendlyName,
-        plot.lengthInInches,
-        plot.widthInInches,
-        plot.plotType,
-        booleanToDbInt(plot.isActive),
-      ];
+    toRow: function(plot: Plot): Row {
+      return {
+        plot_id: plot.plotId,
+        friendly_name: plot.friendlyName,
+        length_in_inches: plot.lengthInInches,
+        width_in_inches: plot.widthInInches,
+        plot_type: plot.plotType,
+        is_active: booleanToDbInt(plot.isActive),
+      };
     },
   },
 
   update: {
-    toParams: function(plot: Plot): Array<string | number> {
-      const [ plotId, ...columns ] = plots.insert.toParams(plot);
-
-      return [ ...columns, plotId!, ];
+    /** Every column but the id. */
+    toColumns: function(plot: Plot): Columns {
+      return Object.entries(plots.insert.toRow(plot)).filter(([ column, ]) => column !== 'plot_id');
     },
   },
 

@@ -1,5 +1,6 @@
 import { ResultSetHeader } from '@feral-auth/persistence-tools/database';
 import { QueryPayload } from '../../database/types';
+import { insertInto, updateOf } from '../../database/row-writes';
 import queries from '../schedules/queries';
 import rowMapper from '../schedules/row-mapper';
 import db, { RowNotFoundError } from '../../database';
@@ -16,12 +17,7 @@ import {
 } from './types';
 
 async function insertSchedule(activityScheduleId: string, schedule: ActivityScheduleCreateRequest): Promise<ActivitySchedule> {
-  const query: QueryPayload = {
-    sql: queries.schedules.insert,
-    params: rowMapper.schedules.insert.toParams(activityScheduleId, schedule),
-  };
-
-  await db.execQuery(query);
+  await db.execQuery(insertInto('activity_schedules', rowMapper.schedules.insert.toRow(activityScheduleId, schedule)));
 
   return {
     activityScheduleId,
@@ -35,7 +31,6 @@ async function insertSchedule(activityScheduleId: string, schedule: ActivitySche
 async function listSchedules(): Promise<ActivitySchedule[]> {
   const query: QueryPayload = {
     sql: queries.schedules.list,
-    params: [],
   };
 
   const results: ActivityScheduleRow[] = await db.execQuery<ActivityScheduleRow[]>(query);
@@ -46,11 +41,11 @@ async function listSchedules(): Promise<ActivitySchedule[]> {
 async function getScheduleById(activityScheduleId: string): Promise<ActivitySchedule> {
   const query: QueryPayload = {
     sql: queries.schedules.getById,
-    params: [ activityScheduleId, ],
+    params: { activityScheduleId, },
   };
   const itemsQuery: QueryPayload = {
     sql: queries.scheduleItems.getByActivityScheduleId,
-    params: [ activityScheduleId, ],
+    params: { activityScheduleId, },
   };
 
   const scheduleResults: ActivityScheduleRow[] = await db.execQuery<ActivityScheduleRow[]>(query);
@@ -69,10 +64,7 @@ async function updateSchedule(scheduleUpdateRequest: ActivityScheduleUpdateReque
   const columns = rowMapper.schedules.update.toColumns(scheduleUpdateRequest);
 
   if (columns.length > 0) {
-    await db.execQuery({
-      sql: queries.schedules.buildUpdate(columns.map(([ column, ]) => column)),
-      params: [ ...columns.map(([ , value, ]) => value), scheduleUpdateRequest.activityScheduleId, ],
-    });
+    await db.execQuery(updateOf('activity_schedules', { activity_schedule_id: scheduleUpdateRequest.activityScheduleId, }, columns));
   }
 
   return await getScheduleById(scheduleUpdateRequest.activityScheduleId);
@@ -82,7 +74,7 @@ async function updateSchedule(scheduleUpdateRequest: ActivityScheduleUpdateReque
 async function deleteSchedule(activityScheduleId: string): Promise<void> {
   const query: QueryPayload = {
     sql: queries.schedules.delete,
-    params: [ activityScheduleId, ],
+    params: { activityScheduleId, },
   };
 
   await db.execQuery(query);
@@ -91,7 +83,7 @@ async function deleteSchedule(activityScheduleId: string): Promise<void> {
 async function getScheduleItemById(entryId: string): Promise<ActivityScheduleItem> {
   const query = {
     sql: queries.scheduleItems.getByEntryId,
-    params: [ entryId, ],
+    params: { entryId, },
   };
 
   const results: ActivityScheduleItemRow[] = await db.execQuery<ActivityScheduleItemRow[]>(query);
@@ -104,12 +96,7 @@ async function getScheduleItemById(entryId: string): Promise<ActivityScheduleIte
 }
 
 async function insertScheduleItem(entryId: string, scheduleItem: ActivityScheduleItemCreateRequest): Promise<ActivityScheduleItem> {
-  const query: QueryPayload = {
-    sql: queries.scheduleItems.insert,
-    params: rowMapper.scheduleItems.insert.toParams(entryId, scheduleItem),
-  }
-
-  await db.execQuery(query);
+  await db.execQuery(insertInto('activity_schedule_items', rowMapper.scheduleItems.insert.toRow(entryId, scheduleItem)));
 
   return await getScheduleItemById(entryId);
 }
@@ -120,30 +107,26 @@ async function insertScheduleItem(entryId: string, scheduleItem: ActivitySchedul
  */
 async function updateScheduleItem(scheduleItem: ActivityScheduleItemUpdateRequest): Promise<ActivityScheduleItem> {
   const columns = rowMapper.scheduleItems.update.toColumns(scheduleItem);
-  const where = [ scheduleItem.activityScheduleId, scheduleItem.entryId, ];
+  const { activityScheduleId, entryId, } = scheduleItem;
 
   // mysql2 counts the rows matched, so a PATCH that changes nothing still finds its item
   const found = columns.length > 0
-    ? (await db.execQuery<ResultSetHeader>({
-      sql: queries.scheduleItems.buildUpdate(columns.map(([ column, ]) => column)),
-      params: [ ...columns.map(([ , value, ]) => value), ...where, ],
-    })).affectedRows > 0
-    : await db.execCountQuery({ sql: queries.scheduleItems.countOnSchedule, params: where, }) > 0;
+    ? (await db.execQuery<ResultSetHeader>(
+      updateOf('activity_schedule_items', { activity_schedule_id: activityScheduleId, entry_id: entryId, }, columns)
+    )).affectedRows > 0
+    : await db.execCountQuery({ sql: queries.scheduleItems.countOnSchedule, params: { activityScheduleId, entryId, }, }) > 0;
 
   if (!found) {
-    throw new RowNotFoundError('Activity schedule item not found', {
-      activityScheduleId: scheduleItem.activityScheduleId,
-      entryId: scheduleItem.entryId,
-    });
+    throw new RowNotFoundError('Activity schedule item not found', { activityScheduleId, entryId, });
   }
 
-  return await getScheduleItemById(scheduleItem.entryId);
+  return await getScheduleItemById(entryId);
 }
 
 async function deleteScheduleItem(scheduleItem: ActivityScheduleItemDeleteRequest): Promise<void> {
   const query: QueryPayload = {
     sql: queries.scheduleItems.delete,
-    params: rowMapper.scheduleItems.delete.toParams(scheduleItem),
+    params: { activityScheduleId: scheduleItem.activityScheduleId, entryId: scheduleItem.entryId, },
   }
 
   await db.execQuery(query);

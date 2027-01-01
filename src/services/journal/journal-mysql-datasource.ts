@@ -18,7 +18,7 @@ async function upsertJournalEntry(journalEntry: JournalEntryRequest): Promise<Jo
 async function getJournalEntryById(entryId: string): Promise<JournalEntry> {
   const query: QueryPayload = {
     sql: queries.journalEntries.getByEntryId,
-    params: [ entryId, ],
+    params: { entryId, },
   };
 
   const results: JournalEntryRow[] = await db.execQuery<JournalEntryRow[]>(query);
@@ -33,7 +33,7 @@ async function getJournalEntryById(entryId: string): Promise<JournalEntry> {
 async function getJournalEntriesForYear(plantingYear: number): Promise<JournalEntry[]> {
   const query: QueryPayload = {
     sql: queries.journalEntries.getByYear,
-    params: [ plantingYear, ],
+    params: { plantingYear, },
   };
 
   const results: JournalEntryRow[] = await db.execQuery<JournalEntryRow[]>(query);
@@ -44,7 +44,7 @@ async function getJournalEntriesForYear(plantingYear: number): Promise<JournalEn
 async function deleteJournalEntryById(entryId: string): Promise<void> {
   const query: QueryPayload = {
     sql: queries.journalEntries.deleteByEntryId,
-    params: [ entryId, ],
+    params: { entryId, },
   };
 
   await db.execQuery(query);

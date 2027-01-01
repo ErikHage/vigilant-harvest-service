@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 
 import { NewPlantingYear, PlantingYear, PlantingYearRow, PlantingYearUsage, PlantingYearUsageRow } from './types';
 import { QueryPayload } from '../../database/types';
+import { insertInto } from '../../database/row-writes';
 
 import queries from './queries';
 import plantingQueries from '../plantings/queries';
@@ -23,28 +24,26 @@ async function insertPlantingYear(plantingYear: NewPlantingYear, carryForwardPla
     carryForwardQueries.push(
       {
         sql: plantingQueries.yearMapping.insert,
-        params: [ plantingId, plantingYear.plantingYear, ],
+        params: { plantingId, plantingYear: plantingYear.plantingYear, },
       },
       {
         sql: plantingQueries.yearMapping.setCurrentYear,
-        params: [ plantingYear.plantingYear, plantingId, ],
+        params: { plantingYear: plantingYear.plantingYear, plantingId, },
       }
     );
   }
 
   const copyMapQueries: QueryPayload[] = copyMapIds.flatMap(mapId => {
     const copyId = randomUUID();
+    const params = { copyId, plantingYear: plantingYear.plantingYear, mapId, };
     return [
-      { sql: mapQueries.maps.copyToYear, params: [ copyId, plantingYear.plantingYear, mapId, ], },
-      { sql: mapQueries.mapPlots.copyToMap, params: [ copyId, plantingYear.plantingYear, mapId, ], },
+      { sql: mapQueries.maps.copyToYear, params, },
+      { sql: mapQueries.mapPlots.copyToMap, params, },
     ];
   });
 
   const queriesToRun: QueryPayload[] = [
-    {
-      sql: queries.plantingYears.insert,
-      params: rowMapper.plantingYears.insert.toParams(plantingYear),
-    },
+    insertInto('planting_years', rowMapper.plantingYears.insert.toRow(plantingYear)),
     ...carryForwardQueries,
     ...copyMapQueries,
   ];
@@ -58,7 +57,6 @@ async function insertPlantingYear(plantingYear: NewPlantingYear, carryForwardPla
 async function getPlantingYears(): Promise<PlantingYear[]> {
   const query: QueryPayload = {
     sql: queries.plantingYears.getAll,
-    params: [],
   };
 
   const results: PlantingYearRow[] = await db.execQuery<PlantingYearRow[]>(query);
@@ -69,7 +67,7 @@ async function getPlantingYears(): Promise<PlantingYear[]> {
 async function getPlantingYear(year: number): Promise<PlantingYear> {
   const query: QueryPayload = {
     sql: queries.plantingYears.getByYear,
-    params: [ year, ],
+    params: { year, },
   };
 
   const results: PlantingYearRow[] = await db.execQuery<PlantingYearRow[]>(query);
@@ -84,7 +82,7 @@ async function getPlantingYear(year: number): Promise<PlantingYear> {
 async function getPlantingYearUsage(year: number): Promise<PlantingYearUsage> {
   const query: QueryPayload = {
     sql: queries.plantingYears.getUsage,
-    params: [ year, year, year, year, year, year, ],
+    params: { year, },
   };
 
   const results: PlantingYearUsageRow[] = await db.execQuery<PlantingYearUsageRow[]>(query);
@@ -103,7 +101,7 @@ async function getPlantingYearUsage(year: number): Promise<PlantingYearUsage> {
 async function deletePlantingYear(year: number): Promise<void> {
   const query: QueryPayload = {
     sql: queries.plantingYears.deleteByYear,
-    params: [ year, ],
+    params: { year, },
   };
 
   await db.execQuery(query);

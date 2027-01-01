@@ -7,7 +7,7 @@ import { FeralError } from '../../../src/errors';
 function databaseError(kind: DatabaseErrorKind): DatabaseError {
   return new DatabaseError('Error performing query: why', {
     kind,
-    sql: 'INSERT INTO things (name) VALUES (?)',
+    sql: 'INSERT INTO things (name) VALUES (:name)',
     cause: new Error('what MySQL said'),
   });
 }
@@ -40,7 +40,7 @@ describe('MysqlError', () => {
   it('keeps the SQL and what MySQL said for the log', () => {
     const details = new MysqlError(databaseError('other')).toObject();
 
-    expect(details.debugParams).toMatchObject({ sql: 'INSERT INTO things (name) VALUES (?)', });
+    expect(details.debugParams).toMatchObject({ sql: 'INSERT INTO things (name) VALUES (:name)', });
     expect(details.cause?.message).toBe('what MySQL said');
   });
 });

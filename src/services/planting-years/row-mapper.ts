@@ -1,13 +1,14 @@
 import { NewPlantingYear, PlantingYear, PlantingYearRow } from './types';
+import { Row } from '../../database/row-writes';
 
 const plantingYears = {
   insert: {
-    toParams: function(plantingYear: NewPlantingYear): Array<string | number> {
-      return [
-        plantingYear.plantingYear,
-        plantingYear.lastFrostDate,
-        plantingYear.targetPlantingDate,
-      ];
+    toRow: function(plantingYear: NewPlantingYear): Row {
+      return {
+        planting_year: plantingYear.plantingYear,
+        last_frost_date: plantingYear.lastFrostDate,
+        target_planting_date: plantingYear.targetPlantingDate,
+      };
     },
   },
 

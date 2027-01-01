@@ -12,31 +12,30 @@ import {
 } from './types';
 
 import { booleanToDbInt, dbIntToBoolean } from '@feral-auth/persistence-tools/database';
-
-type ColumnValue = string | number | null;
+import { Columns, ColumnValue, Row } from '../../database/row-writes';
 
 /** The columns whose field was sent: undefined means left out, and keeps what is stored. */
-function sentColumns(columns: Array<[ string, ColumnValue | undefined ]>): Array<[ string, ColumnValue ]> {
+function sentColumns(columns: Array<[ string, ColumnValue | undefined ]>): Columns {
   return columns.filter((column): column is [ string, ColumnValue ] => column[1] !== undefined);
 }
 
 const maps = {
   insert: {
-    toParams: function(mapId: string, createRequest: MapCreateRequest): ColumnValue[] {
-      return [
-        mapId,
-        createRequest.plantingYear,
-        createRequest.name,
-        createRequest.description ?? null,
-        createRequest.lengthInInches,
-        createRequest.widthInInches,
-      ];
+    toRow: function(mapId: string, createRequest: MapCreateRequest): Row {
+      return {
+        map_id: mapId,
+        planting_year: createRequest.plantingYear,
+        name: createRequest.name,
+        description: createRequest.description ?? null,
+        length_in_inches: createRequest.lengthInInches,
+        width_in_inches: createRequest.widthInInches,
+      };
     },
   },
 
   update: {
     /** The columns a PATCH writes, each with its value: every field it sent. A null empties its column. */
-    toColumns: function(updateRequest: MapUpdateRequest): Array<[ string, ColumnValue ]> {
+    toColumns: function(updateRequest: MapUpdateRequest): Columns {
       return sentColumns([
         [ 'name', updateRequest.name, ],
         [ 'description', updateRequest.description, ],
@@ -60,9 +59,9 @@ const maps = {
 
 const mapPlots = {
   insert: {
-    /** Every placement's values, in the order buildInsert's rows take them. */
-    toParams: function(mapId: string, plantingYear: number, placements: NewPlacement[]): ColumnValue[] {
-      return placements.flatMap(placement => [
+    /** Each placement's values, in the order of the insert's columns. */
+    toRows: function(mapId: string, plantingYear: number, placements: NewPlacement[]): ColumnValue[][] {
+      return placements.map(placement => [
         placement.plotId,
         mapId,
         plantingYear,
@@ -76,15 +75,15 @@ const mapPlots = {
   },
 
   updatePosition: {
-    /** A kept placement's position, in the order updatePosition takes it: x, y, rotated, plot id, year. */
-    toParams: function(plantingYear: number, placement: PlacementRequest): ColumnValue[] {
-      return [
-        placement.x,
-        placement.y,
-        booleanToDbInt(placement.rotated),
-        placement.plotId,
+    /** A kept placement's position. */
+    toParams: function(plantingYear: number, placement: PlacementRequest): Record<string, ColumnValue> {
+      return {
+        x: placement.x,
+        y: placement.y,
+        rotated: booleanToDbInt(placement.rotated),
+        plotId: placement.plotId,
         plantingYear,
-      ];
+      };
     },
   },
 

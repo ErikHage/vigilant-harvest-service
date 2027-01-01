@@ -9,24 +9,25 @@ import {
 import { PlantingsBreakdown, PlantingsBreakdownRow } from '../planting-years/types';
 
 import { toApiAuditTimestamp } from '@feral-auth/persistence-tools/database';
+import { Columns, Row } from '../../database/row-writes';
 import constants from '../../util/constants';
 import { PlanningPlanting, PlanningPlantingRow } from '../planning/types';
 
 const plantings = {
   insert: {
-    toParams: function (planting: Planting): Array<string | number | null> {
-      return [
-        planting.plantingId,
-        planting.plantId,
-        planting.currentPlantingYear,
-        planting.name,
-        planting.seedSource ?? null,
-        planting.lotNumber ?? null,
-        planting.targetPlantingDate ?? null,
-        planting.leadTimeWeeks ?? null,
-        planting.currentStatus,
-        planting.notes ?? null,
-      ];
+    toRow: function (planting: Planting): Row {
+      return {
+        planting_id: planting.plantingId,
+        plant_id: planting.plantId,
+        current_planting_year: planting.currentPlantingYear,
+        planting_name: planting.name,
+        seed_source: planting.seedSource ?? null,
+        lot_number: planting.lotNumber ?? null,
+        target_planting_date: planting.targetPlantingDate ?? null,
+        lead_time_weeks: planting.leadTimeWeeks ?? null,
+        current_status: planting.currentStatus,
+        notes: planting.notes ?? null,
+      };
     },
   },
 
@@ -35,7 +36,7 @@ const plantings = {
      * The columns an update writes, each with its value: every field that was
      * given, 0 included. A null empties its column.
      */
-    toColumns: function (plantingUpdate: PlantingUpdate): Array<[ string, string | number | null ]> {
+    toColumns: function (plantingUpdate: PlantingUpdate): Columns {
       const columns: Array<[ string, string | number | null | undefined ]> = [
         [ 'current_status', plantingUpdate.status, ],
         [ 'planting_name', plantingUpdate.name, ],
@@ -137,25 +138,14 @@ const plantings = {
   },
 };
 
-const yearMapping = {
-  insert: {
-    toParams: function (planting: Planting): Array<string | number> {
-      return [
-        planting.plantingId,
-        planting.currentPlantingYear,
-      ];
-    },
-  },
-};
-
 const plantingStatusHistory = {
   insert: {
-    toParams: function (plantingId: string, status: string, comment: string): Array<string> {
-      return [
-        plantingId,
-        status,
+    toRow: function (plantingId: string, status: string, comment: string): Row {
+      return {
+        planting_id: plantingId,
+        planting_status: status,
         comment,
-      ];
+      };
     },
   },
 
@@ -173,6 +163,5 @@ const plantingStatusHistory = {
 
 export default {
   plantings,
-  yearMapping,
   plantingStatusHistory,
 }

@@ -3,41 +3,39 @@ import {
   ActivityScheduleCreateRequest,
   ActivityScheduleItem,
   ActivityScheduleItemCreateRequest,
-  ActivityScheduleItemDeleteRequest,
   ActivityScheduleItemRow,
   ActivityScheduleItemUpdateRequest,
   ActivityScheduleRow,
   ActivityScheduleUpdateRequest
 } from './types';
-
-type ColumnValue = string | number | null;
+import { Columns, ColumnValue, Row } from '../../database/row-writes';
 
 /** The columns whose field was sent: undefined means left out, and keeps what is stored. */
-function sentColumns(columns: Array<[ string, ColumnValue | undefined ]>): Array<[ string, ColumnValue ]> {
+function sentColumns(columns: Array<[ string, ColumnValue | undefined ]>): Columns {
   return columns.filter((column): column is [ string, ColumnValue ] => column[1] !== undefined);
 }
 
 const scheduleItems = {
   insert: {
-    toParams: function(entryId: string, createRequest: ActivityScheduleItemCreateRequest): Array<string | number | null> {
-      return [
-        createRequest.activityScheduleId,
-        entryId,
-        createRequest.activityType,
-        createRequest.subType ?? null,
-        createRequest.recurrenceRule ?? null,
-        createRequest.startDate ?? null,
-        createRequest.startDateYearOffset,
-        createRequest.endDate ?? null,
-        createRequest.endDateYearOffset,
-        createRequest.notes ?? null,
-      ];
+    toRow: function(entryId: string, createRequest: ActivityScheduleItemCreateRequest): Row {
+      return {
+        activity_schedule_id: createRequest.activityScheduleId,
+        entry_id: entryId,
+        activity_type: createRequest.activityType,
+        sub_type: createRequest.subType ?? null,
+        recurrence_rule: createRequest.recurrenceRule ?? null,
+        start_date: createRequest.startDate ?? null,
+        start_date_year_offset: createRequest.startDateYearOffset,
+        end_date: createRequest.endDate ?? null,
+        end_date_year_offset: createRequest.endDateYearOffset,
+        notes: createRequest.notes ?? null,
+      };
     },
   },
 
   update: {
     /** The columns a PATCH writes, each with its value: every field it sent. A null empties its column. */
-    toColumns: function(updateRequest: ActivityScheduleItemUpdateRequest): Array<[ string, string | number | null ]> {
+    toColumns: function(updateRequest: ActivityScheduleItemUpdateRequest): Columns {
       return sentColumns([
         [ 'activity_type', updateRequest.activityType, ],
         [ 'sub_type', updateRequest.subType, ],
@@ -48,15 +46,6 @@ const scheduleItems = {
         [ 'end_date_year_offset', updateRequest.endDateYearOffset, ],
         [ 'notes', updateRequest.notes, ],
       ]);
-    },
-  },
-
-  delete: {
-    toParams: function(deleteRequest: ActivityScheduleItemDeleteRequest): Array<string | number> {
-      return [
-        deleteRequest.activityScheduleId,
-        deleteRequest.entryId,
-      ]
     },
   },
 
@@ -78,18 +67,18 @@ const scheduleItems = {
 
 const schedules = {
   insert: {
-    toParams: function(activityScheduleId: string, schedule: ActivityScheduleCreateRequest): Array<string | null> {
-      return [
-        activityScheduleId,
-        schedule.name,
-        schedule.description ?? null,
-      ];
+    toRow: function(activityScheduleId: string, schedule: ActivityScheduleCreateRequest): Row {
+      return {
+        activity_schedule_id: activityScheduleId,
+        name: schedule.name,
+        description: schedule.description ?? null,
+      };
     },
   },
 
   update: {
     /** As for an item: the columns a PATCH sent, each with its value. */
-    toColumns: function(scheduleUpdateRequest: ActivityScheduleUpdateRequest): Array<[ string, string | number | null ]> {
+    toColumns: function(scheduleUpdateRequest: ActivityScheduleUpdateRequest): Columns {
       return sentColumns([
         [ 'name', scheduleUpdateRequest.name, ],
         [ 'description', scheduleUpdateRequest.description, ],

@@ -5,7 +5,7 @@ const allFields =
 const activityLogEntries = {
     upsert: `
       INSERT into garden_activity_log (entry_id, planting_year, entry_date, activity_type, sub_type, comments)
-      VALUES (?, ?, ?, ?, ?, ?)
+      VALUES (:entryId, :plantingYear, :entryDate, :activityType, :subType, :comments)
       ON DUPLICATE KEY UPDATE
         planting_year =    VALUES(planting_year),
         entry_date =       VALUES(entry_date),
@@ -13,9 +13,9 @@ const activityLogEntries = {
         sub_type =         VALUES(sub_type),
         comments =         VALUES(comments)
     `,
-    getByEntryId: `SELECT ${allFields} FROM garden_activity_log WHERE entry_id = ?`,
-    getByYear: `SELECT ${allFields} FROM garden_activity_log WHERE planting_year = ?`,
-    deleteByEntryId: 'DELETE FROM garden_activity_log WHERE entry_id = ?',
+    getByEntryId: `SELECT ${allFields} FROM garden_activity_log WHERE entry_id = :entryId`,
+    getByYear: `SELECT ${allFields} FROM garden_activity_log WHERE planting_year = :plantingYear`,
+    deleteByEntryId: 'DELETE FROM garden_activity_log WHERE entry_id = :entryId',
 };
 
 export default {

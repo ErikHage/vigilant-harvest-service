@@ -3,12 +3,12 @@ import { randomUUID } from 'crypto';
 import {
   LockedPlanting, LockedPlantingRow, Planting, PlantingChange, PlantingIdRow, PlantingPlantingYearRow,
   PlantingRow,
-  PlantingStatusHistoryRecord,
   PlantingStatusHistoryRow,
   PlantingUpdate,
   SplitData
 } from './types';
 import { QueryPayload } from '../../database/types';
+import { insertInto, updateOf } from '../../database/row-writes';
 
 import queries from './queries';
 import db, { execAll, RowNotFoundError, Transaction } from '../../database'
@@ -20,13 +20,10 @@ import { PlanningPlanting, PlanningPlantingRow } from '../planning/types';
 
 async function insertPlanting(planting: Planting): Promise<Planting> {
   const queriesToRun: QueryPayload[] = [
-    {
-      sql: queries.plantings.insert,
-      params: rowMapper.plantings.insert.toParams(planting),
-    },
+    insertInto('plantings', rowMapper.plantings.insert.toRow(planting)),
     {
       sql: queries.yearMapping.insert,
-      params: rowMapper.yearMapping.insert.toParams(planting),
+      params: { plantingId: planting.plantingId, plantingYear: planting.currentPlantingYear, },
     },
     _getInsertStatusHistoryQueryAndParams(planting.plantingId, constants.plantings.statuses.created, _buildInsertComment(planting)),
   ];
@@ -92,14 +89,14 @@ async function changePlantingStatus(plantingId: string, plantingUpdate: Planting
 }
 
 async function plotExists(plotId: string, executor: Pick<Transaction, 'execCountQuery'> = db): Promise<boolean> {
-  return await executor.execCountQuery({ sql: queries.plantings.countPlotsById, params: [ plotId, ], }) > 0;
+  return await executor.execCountQuery({ sql: queries.plantings.countPlotsById, params: { plotId, }, }) > 0;
 }
 
 /** Of the plantings asked for, the ones there are, each locked until the transaction ends. */
 async function lockPlantings(transaction: Transaction, plantingIds: string[]): Promise<LockedPlanting[]> {
   const rows = await transaction.execQuery<LockedPlantingRow[]>({
-    sql: queries.plantings.getByIdsForUpdate(plantingIds.length),
-    params: plantingIds,
+    sql: queries.plantings.getByIdsForUpdate,
+    params: { plantingIds, },
   });
 
   return rows.map(row => ({
@@ -133,47 +130,35 @@ function _buildSplitQueries(sourcePlanting: Planting, splits: SplitData[]): Quer
     // copy the planting
     queriesToRun.push({
       sql: queries.plantings.clone,
-      params: [ newId, split.name, sourcePlantingId, ],
+      params: { newId, name: split.name, sourcePlantingId, },
     });
     // copy the history
     queriesToRun.push({
       sql: queries.plantingStatusHistory.clone,
-      params: [ newId, sourcePlantingId, ],
+      params: { newId, sourcePlantingId, },
     });
     // copy planting years
     queriesToRun.push({
       sql: queries.yearMapping.clone,
-      params: [ newId, sourcePlantingId, ],
+      params: { newId, sourcePlantingId, },
     });
 
     // update existing record's count
-    const updateQuery = queries.plantings.buildUpdateQuery([ 'current_status', 'number_sown', ]);
-    queriesToRun.push({
-      sql: updateQuery,
-      params: [ sourcePlanting.currentStatus, sourceCount - split.count, sourcePlantingId, ],
-    });
+    queriesToRun.push(_getUpdateQueryAndParams(sourcePlantingId, {
+      status: sourcePlanting.currentStatus,
+      numberSown: sourceCount - split.count,
+    }));
     // update split record's count
-    queriesToRun.push({
-      sql: updateQuery,
-      params: [ sourcePlanting.currentStatus, split.count, newId, ],
-    });
+    queriesToRun.push(_getUpdateQueryAndParams(newId, { status: sourcePlanting.currentStatus, numberSown: split.count, }));
 
-    queriesToRun.push({
-      sql: queries.plantingStatusHistory.insert,
-      params: [
-        sourcePlantingId,
-        sourcePlanting.currentStatus,
-        `Split out ${split.count} plants into planting ${split.name}`,
-      ],
-    });
-    queriesToRun.push({
-      sql: queries.plantingStatusHistory.insert,
-      params: [
-        newId,
-        sourcePlanting.currentStatus,
-        `Split out ${split.count} plants from planting ${sourcePlanting.name}`,
-      ],
-    });
+    queriesToRun.push(_getInsertStatusHistoryQueryAndParams(
+      sourcePlantingId,
+      sourcePlanting.currentStatus,
+      `Split out ${split.count} plants into planting ${split.name}`));
+    queriesToRun.push(_getInsertStatusHistoryQueryAndParams(
+      newId,
+      sourcePlanting.currentStatus,
+      `Split out ${split.count} plants from planting ${sourcePlanting.name}`));
 
     sourceCount -= split.count;
   }
@@ -204,19 +189,11 @@ async function updatePlanting(plantingId: string, plantingUpdate: PlantingUpdate
 }
 
 function _getUpdateQueryAndParams(plantingId: string, plantingUpdate: PlantingUpdate): QueryPayload {
-  const columns = rowMapper.plantings.update.toColumns(plantingUpdate);
-
-  return {
-    sql: queries.plantings.buildUpdateQuery(columns.map(([ column, ]) => column)),
-    params: [ ...columns.map(([ , value, ]) => value), plantingId, ],
-  };
+  return updateOf('plantings', { planting_id: plantingId, }, rowMapper.plantings.update.toColumns(plantingUpdate));
 }
 
 function _getInsertStatusHistoryQueryAndParams(plantingId: string, status: string, comment: string): QueryPayload {
-  return {
-    sql: queries.plantingStatusHistory.insert,
-    params: rowMapper.plantingStatusHistory.insert.toParams(plantingId, status, comment),
-  };
+  return insertInto('planting_status_history', rowMapper.plantingStatusHistory.insert.toRow(plantingId, status, comment));
 }
 
 async function insertStatusHistory(plantingId: string, status: string, comment: string): Promise<void> {
@@ -232,15 +209,15 @@ async function insertStatusHistory(plantingId: string, status: string, comment: 
 async function getPlantingById(plantingId: string): Promise<Planting> {
   const query: QueryPayload = {
     sql: queries.plantings.getById,
-    params: [ plantingId, ],
+    params: { plantingId, },
   };
   const historyQuery: QueryPayload = {
     sql: queries.plantingStatusHistory.getByPlantingId,
-    params: [ plantingId, ],
+    params: { plantingId, },
   };
   const yearsQuery = {
     sql: queries.yearMapping.getById,
-    params: [ plantingId, ],
+    params: { plantingId, },
   }
 
   const results: PlantingRow[] = await db.execQuery<PlantingRow[]>(query);
@@ -254,21 +231,10 @@ async function getPlantingById(plantingId: string): Promise<Planting> {
   return rowMapper.plantings.fromRow(results[0]!, historyResults, years);
 }
 
-async function getPlantingStatusHistoryByPlantingId(plantingId: string): Promise<PlantingStatusHistoryRecord[]> {
-  const query: QueryPayload = {
-    sql: queries.plantingStatusHistory.getByPlantingId,
-    params: [ plantingId, ],
-  };
-
-  const results: PlantingStatusHistoryRow[] = await db.execQuery<PlantingStatusHistoryRow[]>(query);
-
-  return results.map(rowMapper.plantingStatusHistory.fromRow);
-}
-
 async function getPlantingsByYear(plantingYear: number): Promise<Planting[]> {
   const query: QueryPayload = {
     sql: queries.plantings.getByYear,
-    params: [ plantingYear, ],
+    params: { plantingYear, },
   };
 
   const results: PlantingRow[] = await db.execQuery<PlantingRow[]>(query);
@@ -283,8 +249,8 @@ async function getCarryForwardablePlantingIds(plantingYear: number, plantingIds:
   }
 
   const query: QueryPayload = {
-    sql: queries.plantings.getCarryForwardable(plantingIds.length),
-    params: [ plantingYear, ...plantingIds, ],
+    sql: queries.plantings.getCarryForwardable,
+    params: { plantingYear, plantingIds, },
   };
 
   const results: PlantingIdRow[] = await db.execQuery<PlantingIdRow[]>(query);
@@ -297,7 +263,6 @@ async function getCarryForwardablePlantingIds(plantingYear: number, plantingIds:
 async function getPlantings(): Promise<Planting[]> {
   const query: QueryPayload = {
     sql: queries.plantings.getAll,
-    params: [],
   };
 
   const results: PlantingRow[] = await db.execQuery<PlantingRow[]>(query);
@@ -316,12 +281,12 @@ async function _withHistoryAndYears(rows: PlantingRow[]): Promise<Planting[]> {
 
   const plantingIds = rows.map(row => row.planting_id);
   const historyRows = await db.execQuery<PlantingStatusHistoryRow[]>({
-    sql: queries.plantingStatusHistory.getByPlantingIds(plantingIds.length),
-    params: plantingIds,
+    sql: queries.plantingStatusHistory.getByPlantingIds,
+    params: { plantingIds, },
   });
   const yearRows = await db.execQuery<PlantingPlantingYearRow[]>({
-    sql: queries.yearMapping.getByPlantingIds(plantingIds.length),
-    params: plantingIds,
+    sql: queries.yearMapping.getByPlantingIds,
+    params: { plantingIds, },
   });
   const historyById = _byPlantingId(historyRows);
   const yearsById = _byPlantingId(yearRows);
@@ -343,7 +308,7 @@ function _byPlantingId<T extends { planting_id: string }>(rows: T[]): Map<string
 async function getPlanningPlantings(year: number, status: string): Promise<PlanningPlanting[]> {
   const query: QueryPayload = {
     sql: queries.plantings.getPlanningPlantings,
-    params: [ year, status, ],
+    params: { year, status, },
   };
 
   const results: PlanningPlantingRow[] = await db.execQuery<PlanningPlantingRow[]>(query);
@@ -354,7 +319,6 @@ async function getPlanningPlantings(year: number, status: string): Promise<Plann
 async function getPlantingsBreakdown(): Promise<Map<number, PlantingsBreakdown>> {
   const query: QueryPayload = {
     sql: queries.plantings.getStatusBreakdowns,
-    params: [],
   };
 
   const results: PlantingsBreakdownRow[] = await db.execQuery<PlantingsBreakdownRow[]>(query);
@@ -365,7 +329,7 @@ async function getPlantingsBreakdown(): Promise<Map<number, PlantingsBreakdown>>
 async function countHarvestsByPlantingId(plantingId: string): Promise<number> {
   const query: QueryPayload = {
     sql: queries.plantings.countHarvestsByPlantingId,
-    params: [ plantingId, ],
+    params: { plantingId, },
   };
 
   return await db.execCountQuery(query);
@@ -375,7 +339,7 @@ async function countHarvestsByPlantingId(plantingId: string): Promise<number> {
 async function deletePlantingById(plantingId: string): Promise<void> {
   const query: QueryPayload = {
     sql: queries.plantings.deleteById,
-    params: [ plantingId, ],
+    params: { plantingId, },
   };
 
   await db.execQuery(query);
@@ -400,5 +364,4 @@ export default {
   deletePlantingById,
 
   insertStatusHistory,
-  getPlantingStatusHistoryByPlantingId,
 }

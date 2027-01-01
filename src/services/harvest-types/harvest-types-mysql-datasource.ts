@@ -7,7 +7,6 @@ import rowMapper from './row-mapper';
 async function getHarvestTypes(): Promise<HarvestType[]> {
   const query = {
     sql: queries.getAll,
-    params: [],
   };
 
   const results = await db.execQuery<HarvestTypeRow[]>(query);

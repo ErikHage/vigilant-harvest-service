@@ -35,36 +35,12 @@ p.harvest_instructions,
 p.date_created,
 p.date_modified`;
 
-// In the order plants' row mapper gives the params.
-const plantColumns: string[] = [
-  'plant_id', 'subcategory_id', 'tags', 'plant_description', 'friendly_name', 'lifespan_type', 'family', 'genus',
-  'species', 'cultivar', 'indoor_sowing', 'direct_sowing', 'germination_days_range', 'germination_temp_range', 'sowing_notes',
-  'planting_depth_inches', 'plant_spacing_inches', 'row_spacing_inches', 'planting_instructions', 'required_sun',
-  'days_to_maturity', 'is_climbing', 'climbing_height_feet', 'plant_size', 'growing_notes', 'default_harvest_type_id',
-  'fruit_size', 'shelf_stability', 'harvest_instructions',
-];
-
-// A new plant. A name another plant holds is a duplicate entry, never an overwrite.
-const insertPlant: string =
-  `INSERT INTO plants (${plantColumns.join(', ')})
-   VALUES (${plantColumns.map(() => '?').join(', ')})`;
-
-// An existing plant, by its id: every column but the id, then the id.
-const updatePlant: string =
-  `UPDATE plants
-      SET ${plantColumns.slice(1).map(column => `${column} = ?`).join(',\n          ')}
-    WHERE plant_id = ?`;
-
-const countById: string = 'SELECT COUNT(*) AS count FROM plants WHERE plant_id = ?';
-
-const assignSchedule =
-  'INSERT INTO plants_activity_schedules (plant_id, activity_schedule_id) ' +
-  'VALUES (?, ?)';
+const countById: string = 'SELECT COUNT(*) AS count FROM plants WHERE plant_id = :plantId';
 
 const unassignSchedule =
   'DELETE FROM plants_activity_schedules ' +
-  ' WHERE plant_id = ? ' +
-  '   AND activity_schedule_id = ?';
+  ' WHERE plant_id = :plantId ' +
+  '   AND activity_schedule_id = :activityScheduleId';
 
 const getById: string =
   `SELECT ${allPlantFields} ` +
@@ -75,7 +51,7 @@ const getById: string =
   '    ON c.category_id = s.category_id' +
   '  JOIN harvest_types ht' +
   '    ON ht.harvest_type_id = p.default_harvest_type_id' +
-  ' WHERE plant_id = ?';
+  ' WHERE plant_id = :plantId';
 
 const getByFriendlyName: string =
   `SELECT ${allPlantFields} ` +
@@ -86,7 +62,7 @@ const getByFriendlyName: string =
   '    ON c.category_id = s.category_id' +
   '  JOIN harvest_types ht' +
   '    ON ht.harvest_type_id = p.default_harvest_type_id' +
-  ' WHERE friendly_name = ?';
+  ' WHERE friendly_name = :friendlyName';
 
 const getAll: string =
   `SELECT ${allPlantFields} ` +
@@ -103,19 +79,13 @@ const getSchedulesByPlantId: string =
   '  FROM plants_activity_schedules ps ' +
   '  JOIN activity_schedules s ' +
   '    ON ps.activity_schedule_id = s.activity_schedule_id ' +
-  ' WHERE ps.plant_id = ?';
+  ' WHERE ps.plant_id = :plantId';
 
-const countPlantingsByPlantId: string = 'SELECT COUNT(*) AS count FROM plantings WHERE plant_id = ?';
+const countPlantingsByPlantId: string = 'SELECT COUNT(*) AS count FROM plantings WHERE plant_id = :plantId';
 
-const deleteById: string = 'DELETE FROM plants WHERE plant_id = ?';
+const deleteById: string = 'DELETE FROM plants WHERE plant_id = :plantId';
 
 const categories = {
-  insertCategory:
-    'INSERT INTO plant_categories (category_name) VALUES (?)',
-
-  insertSubcategory:
-    'INSERT INTO plant_subcategories (subcategory_name, category_id) VALUES (?, ?)',
-
   getAll:
     'SELECT c.category_id, s.subcategory_id, c.category_name, s.subcategory_name ' +
     '  FROM plant_categories c ' +
@@ -123,23 +93,20 @@ const categories = {
     '    ON c.category_id = s.category_id',
 
   countSubcategoriesByCategoryId:
-    'SELECT COUNT(*) AS count FROM plant_subcategories WHERE category_id = ?',
+    'SELECT COUNT(*) AS count FROM plant_subcategories WHERE category_id = :categoryId',
 
   countPlantsBySubcategoryId:
-    'SELECT COUNT(*) AS count FROM plants WHERE subcategory_id = ?',
+    'SELECT COUNT(*) AS count FROM plants WHERE subcategory_id = :subcategoryId',
 
   deleteCategoryById:
-    'DELETE FROM plant_categories WHERE category_id = ?',
+    'DELETE FROM plant_categories WHERE category_id = :categoryId',
 
   deleteSubcategoryById:
-    'DELETE FROM plant_subcategories WHERE category_id = ? AND subcategory_id = ?',
+    'DELETE FROM plant_subcategories WHERE category_id = :categoryId AND subcategory_id = :subcategoryId',
 };
 
 export default {
-  insertPlant,
-  updatePlant,
   countById,
-  assignSchedule,
   unassignSchedule,
 
   getById,

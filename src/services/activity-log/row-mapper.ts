@@ -1,18 +1,19 @@
 import { ActivityLogEntry, ActivityLogEntryRequest, ActivityLogEntryRow } from './types';
 
 import { toApiAuditTimestamp, toApiDateTime } from '@feral-auth/persistence-tools/database';
+import { ColumnValue } from '../../database/row-writes';
 
 const activityLogEntries = {
   upsert: {
-    toParams: function(activityLogEntry: ActivityLogEntryRequest): Array<string | number | null> {
-      return [
-        activityLogEntry.entryId!,
-        activityLogEntry.plantingYear,
-        activityLogEntry.entryDate,
-        activityLogEntry.activityType,
-        activityLogEntry.subType,
-        activityLogEntry.comments,
-      ];
+    toParams: function(activityLogEntry: ActivityLogEntryRequest): Record<string, ColumnValue> {
+      return {
+        entryId: activityLogEntry.entryId!,
+        plantingYear: activityLogEntry.plantingYear,
+        entryDate: activityLogEntry.entryDate,
+        activityType: activityLogEntry.activityType,
+        subType: activityLogEntry.subType,
+        comments: activityLogEntry.comments,
+      };
     },
   },
 

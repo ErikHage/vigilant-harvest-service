@@ -10,6 +10,7 @@ import {
   PlantUpsertInstruction
 } from './types';
 import { QueryPayload } from '../../database/types';
+import { insertInto, updateOf } from '../../database/row-writes';
 
 import queries from './queries';
 import db, { execAll, RowNotFoundError } from '../../database'
@@ -17,15 +18,17 @@ import rowMapper from './row-mapper';
 import { ResultSetHeader } from '@feral-auth/persistence-tools/database';
 import { ActivityScheduleRow } from '../schedules/types';
 
+/** A new plant. A name another plant holds is a duplicate entry, never an overwrite. */
 async function insertPlant(plant: PlantUpsertInstruction): Promise<Plant> {
-  await db.execQuery({ sql: queries.insertPlant, params: rowMapper.insert.toParams(plant), });
+  await db.execQuery(insertInto('plants', rowMapper.insert.toRow(plant)));
 
   return getPlantById(plant.plantId!);
 }
 
 /** An existing plant, by its id. An id nothing holds is a 404, and writes nothing. */
 async function updatePlant(plant: PlantUpsertInstruction): Promise<Plant> {
-  const result = await db.execQuery<ResultSetHeader>({ sql: queries.updatePlant, params: rowMapper.update.toParams(plant), });
+  const result = await db.execQuery<ResultSetHeader>(
+    updateOf('plants', { plant_id: plant.plantId, }, rowMapper.update.toColumns(plant)));
 
   // mysql2 counts the rows matched, so a save that changes nothing still finds its plant
   if (result.affectedRows === 0) {
@@ -36,17 +39,18 @@ async function updatePlant(plant: PlantUpsertInstruction): Promise<Plant> {
 }
 
 async function plantExists(plantId: string): Promise<boolean> {
-  return await db.execCountQuery({ sql: queries.countById, params: [ plantId, ], }) > 0;
+  return await db.execCountQuery({ sql: queries.countById, params: { plantId, }, }) > 0;
 }
 
 async function updateScheduleAssignment(scheduleAssignmentRequest: PlantScheduleAssignmentRequest): Promise<Plant> {
-  const assignQueries: QueryPayload[] = scheduleAssignmentRequest.assign.map(activityScheduleId => ({
-    sql: queries.assignSchedule,
-    params: [ scheduleAssignmentRequest.plantId, activityScheduleId, ],
-  }));
+  const assignQueries: QueryPayload[] = scheduleAssignmentRequest.assign.map(activityScheduleId =>
+    insertInto('plants_activity_schedules', {
+      plant_id: scheduleAssignmentRequest.plantId,
+      activity_schedule_id: activityScheduleId,
+    }));
   const unassignQueries: QueryPayload[] = scheduleAssignmentRequest.unassign.map(activityScheduleId => ({
     sql: queries.unassignSchedule,
-    params: [ scheduleAssignmentRequest.plantId, activityScheduleId, ],
+    params: { plantId: scheduleAssignmentRequest.plantId, activityScheduleId, },
   }));
 
   await db.withTransaction(transaction => execAll(transaction, [
@@ -60,7 +64,7 @@ async function updateScheduleAssignment(scheduleAssignmentRequest: PlantSchedule
 async function getPlantSchedules(plantId: string): Promise<ActivityScheduleRow[]> {
   const query = {
     sql: queries.getSchedulesByPlantId,
-    params: [ plantId, ],
+    params: { plantId, },
   };
 
   return await db.execQuery<ActivityScheduleRow[]>(query);
@@ -69,7 +73,7 @@ async function getPlantSchedules(plantId: string): Promise<ActivityScheduleRow[]
 async function getPlantById(plantId: string): Promise<Plant> {
   const query = {
     sql: queries.getById,
-    params: [ plantId, ],
+    params: { plantId, },
   };
 
   const results = await db.execQuery<PlantRow[]>(query);
@@ -86,7 +90,7 @@ async function getPlantById(plantId: string): Promise<Plant> {
 async function getPlantByFriendlyName(friendlyName: string): Promise<Plant | undefined> {
   const query = {
     sql: queries.getByFriendlyName,
-    params: [ friendlyName, ],
+    params: { friendlyName, },
   };
 
   const results = await db.execQuery<PlantRow[]>(query);
@@ -95,7 +99,7 @@ async function getPlantByFriendlyName(friendlyName: string): Promise<Plant | und
     return undefined;
   }
 
-  const scheduleResults = await getPlantSchedules(results[0]!.plantId);
+  const scheduleResults = await getPlantSchedules(results[0]!.plant_id);
 
   return rowMapper.fromRow(results[0]!, scheduleResults);
 }
@@ -103,7 +107,6 @@ async function getPlantByFriendlyName(friendlyName: string): Promise<Plant | und
 async function getPlants(): Promise<Plant[]> {
   const query = {
     sql: queries.getAll,
-    params: [],
   };
 
   const results = await db.execQuery<PlantRow[]>(query);
@@ -114,7 +117,7 @@ async function getPlants(): Promise<Plant[]> {
 async function countPlantingsByPlantId(plantId: string): Promise<number> {
   const query = {
     sql: queries.countPlantingsByPlantId,
-    params: [ plantId, ],
+    params: { plantId, },
   };
 
   return await db.execCountQuery(query);
@@ -124,7 +127,7 @@ async function countPlantingsByPlantId(plantId: string): Promise<number> {
 async function deletePlantById(plantId: string): Promise<void> {
   const query = {
     sql: queries.deleteById,
-    params: [ plantId, ],
+    params: { plantId, },
   };
 
   await db.execQuery(query);
@@ -133,12 +136,7 @@ async function deletePlantById(plantId: string): Promise<void> {
 async function insertCategory(category: PlantCategoryRequest): Promise<PlantCategory> {
   const { categoryName, } = category;
 
-  const query = {
-    sql: queries.categories.insertCategory,
-    params: [
-      categoryName,
-    ],
-  };
+  const query = insertInto('plant_categories', { category_name: categoryName, });
 
   const header = await db.execQuery<ResultSetHeader>(query);
 
@@ -150,13 +148,10 @@ async function insertCategory(category: PlantCategoryRequest): Promise<PlantCate
 }
 
 async function insertSubcategory(subcategory: PlantSubcategoryRequest): Promise<PlantSubcategory> {
-  const query = {
-    sql: queries.categories.insertSubcategory,
-    params: [
-      subcategory.subcategoryName,
-      subcategory.categoryId,
-    ],
-  };
+  const query = insertInto('plant_subcategories', {
+    subcategory_name: subcategory.subcategoryName,
+    category_id: subcategory.categoryId,
+  });
 
   const header = await db.execQuery<ResultSetHeader>(query);
 
@@ -170,7 +165,6 @@ async function insertSubcategory(subcategory: PlantSubcategoryRequest): Promise<
 async function getCategories(): Promise<PlantCategory[]> {
   const query = {
     sql: queries.categories.getAll,
-    params: [],
   };
 
   const results = await db.execQuery<CategorySubcategoryRow[]>(query);
@@ -181,7 +175,7 @@ async function getCategories(): Promise<PlantCategory[]> {
 async function countSubcategoriesByCategoryId(categoryId: number): Promise<number> {
   const query = {
     sql: queries.categories.countSubcategoriesByCategoryId,
-    params: [ categoryId, ],
+    params: { categoryId, },
   };
 
   return await db.execCountQuery(query);
@@ -190,7 +184,7 @@ async function countSubcategoriesByCategoryId(categoryId: number): Promise<numbe
 async function countPlantsBySubcategoryId(subcategoryId: number): Promise<number> {
   const query = {
     sql: queries.categories.countPlantsBySubcategoryId,
-    params: [ subcategoryId, ],
+    params: { subcategoryId, },
   };
 
   return await db.execCountQuery(query);
@@ -199,7 +193,7 @@ async function countPlantsBySubcategoryId(subcategoryId: number): Promise<number
 async function deleteCategoryById(categoryId: number): Promise<void> {
   const query = {
     sql: queries.categories.deleteCategoryById,
-    params: [ categoryId, ],
+    params: { categoryId, },
   };
 
   await db.execQuery(query);
@@ -208,7 +202,7 @@ async function deleteCategoryById(categoryId: number): Promise<void> {
 async function deleteSubcategoryById(categoryId: number, subcategoryId: number): Promise<void> {
   const query = {
     sql: queries.categories.deleteSubcategoryById,
-    params: [ categoryId, subcategoryId, ],
+    params: { categoryId, subcategoryId, },
   };
 
   await db.execQuery(query);

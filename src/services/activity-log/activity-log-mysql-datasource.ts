@@ -18,7 +18,7 @@ async function upsertActivityLogEntry(logEntry: ActivityLogEntryRequest): Promis
 async function getActivityLogEntryById(entryId: string): Promise<ActivityLogEntry> {
   const query: QueryPayload = {
     sql: queries.activityLogEntries.getByEntryId,
-    params: [ entryId, ],
+    params: { entryId, },
   };
 
   const results: ActivityLogEntryRow[] = await db.execQuery<ActivityLogEntryRow[]>(query);
@@ -33,7 +33,7 @@ async function getActivityLogEntryById(entryId: string): Promise<ActivityLogEntr
 async function getActivityLogEntriesForYear(plantingYear: number): Promise<ActivityLogEntry[]> {
   const query: QueryPayload = {
     sql: queries.activityLogEntries.getByYear,
-    params: [ plantingYear, ],
+    params: { plantingYear, },
   };
 
   const results: ActivityLogEntryRow[] = await db.execQuery<ActivityLogEntryRow[]>(query);
@@ -44,7 +44,7 @@ async function getActivityLogEntriesForYear(plantingYear: number): Promise<Activ
 async function deleteActivityLogEntryById(entryId: string): Promise<void> {
   const query: QueryPayload = {
     sql: queries.activityLogEntries.deleteByEntryId,
-    params: [ entryId, ],
+    params: { entryId, },
   };
 
   await db.execQuery(query);

@@ -26,7 +26,7 @@ async function upsertHarvests(harvests: HarvestUpsertInstruction[]): Promise<Har
   const queriesToRun: QueryPayload[] = [
     ...harvests
       .filter(harvest => harvest.replacesStoredHarvest)
-      .map(harvest => ({ sql: queries.deleteById, params: [ harvest.harvestId, ], })),
+      .map(harvest => ({ sql: queries.deleteById, params: { harvestId: harvest.harvestId, }, })),
     ...harvests.map(harvest => ({ sql: queries.insertOrAddHarvest, params: rowMapper.insert.toParams(harvest), })),
   ];
 
@@ -54,7 +54,7 @@ async function upsertHarvests(harvests: HarvestUpsertInstruction[]): Promise<Har
 async function getStoredHarvestById(harvestId: string): Promise<StoredHarvest | null> {
   const query = {
     sql: queries.getStoredHarvestById,
-    params: [ harvestId, ],
+    params: { harvestId, },
   };
 
   const results = await db.execQuery<StoredHarvestRow[]>(query);
@@ -69,7 +69,7 @@ async function getStoredHarvestById(harvestId: string): Promise<StoredHarvest | 
 async function getPlantingYearByPlantingId(plantingId: string): Promise<number | null> {
   const query = {
     sql: queries.getPlantingYearByPlantingId,
-    params: [ plantingId, ],
+    params: { plantingId, },
   };
 
   const results = await db.execQuery<PlantingYearRow[]>(query);
@@ -84,7 +84,7 @@ async function getPlantingYearByPlantingId(plantingId: string): Promise<number |
 async function getDefaultHarvestTypeIdByPlantingId(plantingId: string): Promise<number | null> {
   const query = {
     sql: queries.getDefaultHarvestTypeIdByPlantingId,
-    params: [ plantingId, ],
+    params: { plantingId, },
   };
 
   const results = await db.execQuery<DefaultHarvestTypeRow[]>(query);
@@ -103,7 +103,7 @@ async function getHarvestByPlantingIdDateAndType(
 ): Promise<Harvest | null> {
   const query = {
     sql: queries.getHarvestByPlantingIdDateAndType,
-    params: rowMapper.getByPlantingIdDateAndType.toParams(plantingId, harvestDate, harvestTypeId),
+    params: { plantingId, harvestDate, harvestTypeId, },
   };
 
   const results = await db.execQuery<HarvestRow[]>(query);
@@ -118,7 +118,7 @@ async function getHarvestByPlantingIdDateAndType(
 async function getHarvestSummary(request: HarvestSummaryRequest): Promise<HarvestSummary[]> {
   const query = {
     sql: queries.getHarvestSummary,
-    params: rowMapper.summary.toParams(request),
+    params: { plantingYear: request.plantingYear, },
   };
 
   const results = await db.execQuery<HarvestSummaryRow[]>(query);
@@ -135,7 +135,7 @@ async function searchHarvests(request: HarvestSearchRequest): Promise<Harvest[]>
 async function getHydratedHarvestsByYear(year: number): Promise<HydratedHarvest[]> {
   const query = {
     sql: queries.getHydratedHarvestsByYear,
-    params: [ year, ],
+    params: { year, },
   };
 
   const results = await db.execQuery<HydratedHarvestRow[]>(query);
@@ -146,7 +146,7 @@ async function getHydratedHarvestsByYear(year: number): Promise<HydratedHarvest[
 async function deleteHarvestById(harvestId: string): Promise<void> {
   const query = {
     sql: queries.deleteById,
-    params: [ harvestId, ],
+    params: { harvestId, },
   };
 
   await db.execQuery(query);
